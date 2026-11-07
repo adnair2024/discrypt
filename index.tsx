@@ -5,12 +5,13 @@
  */
 
 import { addChatBarButton, removeChatBarButton } from "@api/ChatButtons";
+import { accessories } from "@api/MessageAccessories";
 import definePlugin from "@utils/types";
 import { showToast } from "@webpack/common";
 
 import { decryptedCache } from "./discord/cache";
 import { clearHandshakeQueues, handleChannelSelect, handleLoadMessages, handleMessageCreate, setHandshakeReady } from "./discord/handshake";
-import { DecryptedAccessory, VIEW_CLASS } from "./discord/render";
+import { DecryptedAccessory } from "./discord/render";
 import { registerSendHooks, setReady, unregisterSendHooks } from "./discord/send";
 import { keyCache } from "./discord/session";
 import { debug, logger } from "./log";
@@ -20,18 +21,10 @@ import { clearChannelsCache, initChannels } from "./store/channels";
 import { dataStoreBackend } from "./store/db";
 import { clearIdentityCache, initIdentity } from "./store/identity";
 import { clearPeersCache, initPeers } from "./store/peers";
+import hideCiphertextStyle from "./style.css?managed";
 import { LockButton, LockIcon } from "./ui/LockButton";
 
 const BUTTON_ID = "Discrypt";
-
-// Hides the original content (fallback line + spoiler with the ciphertext) of a message, but ONLY while
-// Discrypt is rendering its own view of that message. If decryption is off, fails to render, or the
-// plugin is stopped, this rule does not match and the original message is shown. Enabled and disabled
-// automatically with the plugin (managedStyle), and needs no patch on Discord's code.
-const HIDE_CIPHERTEXT_CSS = `
-li[id^="chat-messages-"]:has(.${VIEW_CLASS}) div[id^="message-content-"] {
-    display: none;
-}`;
 
 export default definePlugin({
     name: "Discrypt",
@@ -39,7 +32,10 @@ export default definePlugin({
     authors: [{ name: "Ashwin Nair", id: 0n }],
     dependencies: ["MessageEventsAPI", "ChatInputButtonAPI", "MessageAccessoriesAPI"],
     settings,
-    managedStyle: HIDE_CIPHERTEXT_CSS,
+    // Hides the ciphertext next to Discrypt's own decrypted view. NOTE: managedStyle is the NAME of a
+    // stylesheet registered by the `?managed` import, not CSS text: anything else makes startPlugin throw
+    // and silently skip the registrations after it (including the message accessory).
+    managedStyle: hideCiphertextStyle,
 
     renderMessageAccessory: props => <DecryptedAccessory message={props.message} />,
 
@@ -54,6 +50,13 @@ export default definePlugin({
         // Register the send/edit hooks FIRST. Until the stores load, they block DM sends instead of
         // letting plaintext through, so a failed init cannot leak messages.
         registerSendHooks();
+        // Registrations after ours in Vencord's startPlugin (the message accessory) fail silently if anything
+        // before them throws, so verify them once startPlugin has finished.
+        setTimeout(() => {
+            if (accessories.has("Discrypt")) return;
+            logger.error("Message accessory was not registered, decrypted messages will not show");
+            showToast({ text: "Discrypt could not register message rendering. Decrypted text will not show; see the console.", variant: "critical" });
+        }, 1500);
         addChatBarButton(BUTTON_ID, LockButton, LockIcon);
         setBackend(dataStoreBackend);
         try {

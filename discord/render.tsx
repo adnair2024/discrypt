@@ -10,6 +10,7 @@ import { Parser, useEffect, useState } from "@webpack/common";
 import { parseMessageContent } from "../crypto/wire";
 import { settings } from "../settings";
 import { decryptedCache, onKeysChanged } from "./cache";
+import { VIEW_CLASS } from "./constants";
 import { getDmPeerId, getMyUserId } from "./context";
 import { decryptContent,type DecryptOutcome } from "./decrypt";
 
@@ -18,9 +19,6 @@ import { decryptContent,type DecryptOutcome } from "./decrypt";
 // above it for now. Hiding it needs a targeted patch on the message content renderer (later phase).
 //
 // Message objects in Flux stores are never mutated; plaintext lives only in an in-memory LRU cache.
-
-/** Marks Discrypt's own view of a message; the stylesheet in index.tsx hides the ciphertext next to it. */
-export const VIEW_CLASS = "vc-discrypt-view";
 
 const muted = { color: "var(--text-muted)", fontSize: "0.875rem" } as const;
 

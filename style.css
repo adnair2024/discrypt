@@ -1,0 +1,9 @@
+/*
+ * Hides the original content (fallback line + spoiler with the ciphertext) of a message, but ONLY
+ * while Discrypt is rendering its own view of that message (the .vc-discrypt-view element, see
+ * VIEW_CLASS in discord/constants.ts). If decryption is off, fails to render, or the plugin is
+ * stopped, this rule does not match and the original message is shown.
+ */
+li[id^="chat-messages-"]:has(.vc-discrypt-view) div[id^="message-content-"] {
+    display: none;
+}
