@@ -15,6 +15,7 @@ import { getDmPeerId } from "./discord/context";
 import { setChannelState } from "./store/channels";
 import { getIdentity } from "./store/identity";
 import { setPeerKey } from "./store/peers";
+import { ChannelsSettings } from "./ui/ChannelsSettings";
 import { IdentitySettings } from "./ui/IdentitySettings";
 import { PeersSettings } from "./ui/PeersSettings";
 
@@ -75,6 +76,10 @@ export const settings = definePluginSettings({
     peersSection: {
         type: OptionType.COMPONENT,
         component: () => <PeersSettings />
+    },
+    channelsSection: {
+        type: OptionType.COMPONENT,
+        component: () => <ChannelsSettings />
     },
     devMode: {
         type: OptionType.BOOLEAN,

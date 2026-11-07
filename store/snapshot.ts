@@ -7,10 +7,12 @@
 // What goes into a backup file, how it is validated on restore, and how it is merged into the
 // current data. Pure (no Vencord imports, no storage access), so it is unit tested.
 
+import { channelKeyId } from "../crypto/channel";
 import { fromBase64Url } from "../crypto/encoding";
 import { computeKeyId, type IdentityKey, importPublicKey, verifyIdentity } from "../crypto/keys";
 import type { IdentityRecord, RetiredIdentityKey } from "./identity";
 import type { PeerKey, PeerRecord, PreviousPeerKey } from "./peers";
+import type { ChannelSecretKey, ChannelSecretsRecord } from "./secrets";
 
 export const BACKUP_DATA_KIND = "discrypt-data";
 
@@ -19,10 +21,16 @@ export interface BackupData {
     v: 1;
     identity: IdentityRecord;
     peers: Record<string, PeerRecord>;
+    /** Shared channel secrets (server channels). Absent in backups made before they existed. */
+    channelSecrets: Record<string, ChannelSecretsRecord>;
 }
 
-export function makeBackupData(identity: IdentityRecord, peers: Record<string, PeerRecord>): BackupData {
-    return { kind: BACKUP_DATA_KIND, v: 1, identity, peers };
+export function makeBackupData(
+    identity: IdentityRecord,
+    peers: Record<string, PeerRecord>,
+    channelSecrets: Record<string, ChannelSecretsRecord> = {}
+): BackupData {
+    return { kind: BACKUP_DATA_KIND, v: 1, identity, peers, channelSecrets };
 }
 
 // ---------------------------------------------------------------- validation
@@ -85,6 +93,40 @@ async function checkPreviousKey(v: unknown, what: string): Promise<PreviousPeerK
     return key;
 }
 
+async function checkChannelSecretKey(v: unknown): Promise<ChannelSecretKey> {
+    if (!isObj(v)) return bad("channel secret");
+    const k: ChannelSecretKey = {
+        keyId: str(v.keyId, "channel secret keyId"),
+        secret: str(v.secret, "channel secret"),
+        key: str(v.key, "channel secret key"),
+        addedAt: num(v.addedAt, "channel secret addedAt")
+    };
+    let raw;
+    try {
+        raw = fromBase64Url(k.key);
+    } catch {
+        return bad("channel secret key encoding");
+    }
+    if (raw.length !== 32) return bad("channel secret key length");
+    if ((await channelKeyId(raw)) !== k.keyId) return bad("channel secret key id does not match its key");
+    return k;
+}
+
+async function checkChannelSecrets(raw: unknown): Promise<Record<string, ChannelSecretsRecord>> {
+    if (raw === undefined) return {}; // backups made before channel secrets existed
+    if (!isObj(raw)) return bad("channel secrets");
+    const out: Record<string, ChannelSecretsRecord> = {};
+    for (const [channelId, rec] of Object.entries(raw)) {
+        if (!isObj(rec) || rec.v !== 1 || typeof rec.enabled !== "boolean" || !Array.isArray(rec.keys)) return bad(`channel ${channelId}`);
+        const keys: ChannelSecretKey[] = [];
+        for (const k of rec.keys) keys.push(await checkChannelSecretKey(k));
+        const current = str(rec.current, "channel current secret");
+        if (keys.length > 0 && !keys.some(k => k.keyId === current)) return bad("current secret is not among the channel's secrets");
+        out[channelId] = { v: 1, enabled: rec.enabled, current, keys, updatedAt: num(rec.updatedAt, "channel updatedAt") };
+    }
+    return out;
+}
+
 /** Strictly validate decrypted backup contents. Returns clean, re-built objects (unknown fields are dropped). */
 export async function validateBackupData(raw: unknown): Promise<BackupData> {
     if (!isObj(raw) || raw.kind !== BACKUP_DATA_KIND) return bad("not Discrypt data");
@@ -107,7 +149,7 @@ export async function validateBackupData(raw: unknown): Promise<BackupData> {
         for (const p of rec.previous) previous.push(await checkPreviousKey(p, "previous peer key"));
         peers[userId] = { v: 1, current: await checkPeerKey(rec.current, "peer key"), previous };
     }
-    return makeBackupData(identity, peers);
+    return makeBackupData(identity, peers, await checkChannelSecrets(raw.channelSecrets));
 }
 
 // ---------------------------------------------------------------- merging
@@ -160,6 +202,28 @@ export function mergePeers(local: Record<string, PeerRecord>, imported: Record<s
             });
         }
         out[userId] = { v: 1, current: mine.current, previous: [...previous.values()] };
+    }
+    return out;
+}
+
+/**
+ * Merge restored channel secrets. Local data wins for which secret is current and whether encryption
+ * is on; secrets only present in the backup are kept so older messages can be read.
+ */
+export function mergeChannelSecrets(
+    local: Record<string, ChannelSecretsRecord>,
+    imported: Record<string, ChannelSecretsRecord>
+): Record<string, ChannelSecretsRecord> {
+    const out: Record<string, ChannelSecretsRecord> = { ...local };
+    for (const [channelId, theirs] of Object.entries(imported)) {
+        const mine = local[channelId];
+        if (!mine) {
+            out[channelId] = theirs;
+            continue;
+        }
+        const keys = new Map<string, ChannelSecretKey>();
+        for (const k of [...mine.keys, ...theirs.keys]) if (!keys.has(k.keyId)) keys.set(k.keyId, k);
+        out[channelId] = { ...mine, keys: [...keys.values()] };
     }
     return out;
 }

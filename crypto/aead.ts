@@ -41,6 +41,27 @@ export function buildAad(f: AadFields): Bytes {
     );
 }
 
+/**
+ * AAD for channel-secret messages:
+ * "discrypt/v1" 0x00 version type channelId 0x00 senderUserId 0x00 secretId
+ * Channel and author come from the Discord message, so a blob reposted in another channel or under
+ * another user fails authentication (anyone holding the secret can still only post as themselves).
+ */
+export function buildChannelAad(f: { version: number; type: number; channelId: string; senderUserId: string; secretId: Uint8Array; }): Bytes {
+    if (f.secretId.length !== KEY_ID_LENGTH) {
+        throw new DiscryptError("INVALID_KEY", "Secret id must be 8 bytes");
+    }
+    return concatBytes(
+        utf8Encode("discrypt/v1"),
+        Uint8Array.of(0, f.version, f.type),
+        utf8Encode(f.channelId),
+        Uint8Array.of(0),
+        utf8Encode(f.senderUserId),
+        Uint8Array.of(0),
+        f.secretId
+    );
+}
+
 export async function encrypt(
     key: CryptoKey,
     plaintext: Uint8Array,

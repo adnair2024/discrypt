@@ -8,11 +8,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { exportBackup, importBackup } from "../crypto/backup";
-import { fromBase64Url } from "../crypto/encoding";
+import { channelKeyId, deriveChannelKey } from "../crypto/channel";
+import { fromBase64Url, toBase64Url } from "../crypto/encoding";
 import { computeFingerprint, generateIdentity } from "../crypto/keys";
 import type { IdentityRecord } from "../store/identity";
 import type { PeerRecord } from "../store/peers";
-import { makeBackupData, mergeIdentity, mergePeers, validateBackupData } from "../store/snapshot";
+import type { ChannelSecretsRecord } from "../store/secrets";
+import { makeBackupData, mergeChannelSecrets, mergeIdentity, mergePeers, validateBackupData } from "../store/snapshot";
 
 async function identityRecord(retiredCount = 0): Promise<IdentityRecord> {
     const retired: IdentityRecord["retired"] = [];
@@ -142,4 +144,61 @@ test("mergePeers: peers that exist only locally are untouched; same data twice i
     assert.equal(merged.a, onlyLocal);
     assert.deepEqual(merged.b.current, both.current);
     assert.equal(merged.b.previous.length, both.previous.length);
+});
+
+// ---------------------------------------------------------------- channel secrets in backups
+
+
+async function secretRecord(secret: string, channelId: string, enabled = true): Promise<ChannelSecretsRecord> {
+    const { keyBytes, keyId } = await deriveChannelKey(secret, channelId, 1000);
+    return { v: 1, enabled, current: keyId, keys: [{ keyId, secret, key: toBase64Url(keyBytes), addedAt: 5 }], updatedAt: 6 };
+}
+
+test("backup data: channel secrets round trip, and old backups without them still restore", async () => {
+    const withSecrets = makeBackupData(await identityRecord(), {}, { c1: await secretRecord("correct horse battery staple", "c1") });
+    const file = await exportBackup(withSecrets, "correct horse battery");
+    assert.deepEqual(await validateBackupData(await importBackup<unknown>(file, "correct horse battery")), withSecrets);
+
+    // a backup made before channel secrets existed has no such field
+    const old = structuredClone(makeBackupData(await identityRecord(), {})) as unknown as Record<string, unknown>;
+    delete old.channelSecrets;
+    const restored = await validateBackupData(old);
+    assert.deepEqual(restored.channelSecrets, {});
+});
+
+test("validate: tampered channel secrets are rejected", async () => {
+    const good = makeBackupData(await identityRecord(), {}, { c1: await secretRecord("correct horse battery staple", "c1") });
+    const clone = () => structuredClone(good) as Record<string, any>;
+
+    const wrongId = clone();
+    wrongId.channelSecrets.c1.keys[0].keyId = "AAAAAAAAAAA";
+    wrongId.channelSecrets.c1.current = "AAAAAAAAAAA";
+    await assert.rejects(validateBackupData(wrongId), /does not match/);
+
+    const shortKey = clone();
+    shortKey.channelSecrets.c1.keys[0].key = "AAAA";
+    await assert.rejects(validateBackupData(shortKey), /key length/);
+
+    const dangling = clone();
+    dangling.channelSecrets.c1.current = "someOtherId";
+    await assert.rejects(validateBackupData(dangling), /not among/);
+
+    const badFlag = clone();
+    badFlag.channelSecrets.c1.enabled = "yes";
+    await assert.rejects(validateBackupData(badFlag));
+    await assert.rejects(validateBackupData({ ...clone(), channelSecrets: [] }));
+    assert.equal(await channelKeyId(new Uint8Array(32)) !== "", true);
+});
+
+test("mergeChannelSecrets: local current and on/off win, every secret from both sides is kept", async () => {
+    const local = { c1: await secretRecord("correct horse battery staple", "c1", false) };
+    const theirs = await secretRecord("a different long passphrase", "c1", true);
+    const fresh = await secretRecord("yet another long passphrase", "c2");
+
+    const merged = mergeChannelSecrets(local, { c1: theirs, c2: fresh });
+    assert.equal(merged.c1.current, local.c1.current, "local current secret wins");
+    assert.equal(merged.c1.enabled, false, "restoring must not switch encryption on");
+    assert.deepEqual(merged.c1.keys.map(k => k.keyId).sort(), [local.c1.current, theirs.current].sort());
+    assert.equal(merged.c2, fresh);
+    assert.deepEqual(mergeChannelSecrets(merged, merged).c1.keys.length, 2, "idempotent");
 });

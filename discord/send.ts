@@ -13,8 +13,9 @@ import { MessageStore, showToast, UserStore } from "@webpack/common";
 
 import { settings } from "../settings";
 import { getChannelRecord } from "../store/channels";
+import { getChannelSecrets, readEncryptingMirror } from "../store/secrets";
 import { isDmChannel } from "./context";
-import { type Decision, encryptEdit, encryptOutgoing, modeForState, type SendDeps } from "./sendCore";
+import { type Decision, encryptEdit, encryptOutgoing, modeForChannelSecrets, modeForState, type SendDeps } from "./sendCore";
 import { getSendSession } from "./session";
 
 // Set by index.tsx: false until the stores have loaded (and again after stop).
@@ -24,7 +25,15 @@ export const setReady = (v: boolean) => void (ready = v);
 const deps: SendDeps = {
     isReady: () => ready,
     isDm: isDmChannel,
-    getMode: channelId => modeForState(getChannelRecord(channelId)?.state),
+    getMode: channelId => (isDmChannel(channelId)
+        ? modeForState(getChannelRecord(channelId)?.state)
+        : modeForChannelSecrets(getChannelSecrets(channelId))),
+    // Only consulted when the stores failed to load: block channels that were encrypting, and everything
+    // if we cannot even read that list.
+    mayBeEncrypting: channelId => {
+        const encrypting = readEncryptingMirror();
+        return encrypting === undefined || encrypting.includes(channelId);
+    },
     getSession: getSendSession,
     fallbackText: () => settings.store.fallbackText,
     // Nitro (premiumType 2) allows 4000 characters, everyone else 2000.

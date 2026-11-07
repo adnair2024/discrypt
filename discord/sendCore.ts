@@ -9,10 +9,12 @@
 // CANCEL: the only way plaintext leaves is an explicit "pass" for a channel that is positively
 // known not to be encrypting.
 
+import { sealChannelMessage } from "../crypto/channel";
 import { DiscryptError } from "../crypto/errors";
 import { sealMessage } from "../crypto/message";
 import { formatMessageContent, parseMessageContent } from "../crypto/wire";
 import type { ChannelState } from "../store/channels";
+import type { ChannelSecretsRecord } from "../store/secrets";
 
 export type SendMode =
     | { mode: "off"; }
@@ -40,18 +42,45 @@ export function modeForState(state: ChannelState | undefined): SendMode {
     }
 }
 
-export interface SendSession {
+/** Session for a 1:1 DM: a key shared with one verified-or-not peer. */
+export interface DmSendSession {
+    kind?: "dm";
     key: CryptoKey;
     myUserId: string;
     myKeyId: string;
     peerKeyId: string;
 }
 
+/** Session for a server channel: a key derived from the shared channel secret. */
+export interface ChannelSendSession {
+    kind: "channel";
+    key: CryptoKey;
+    myUserId: string;
+    secretId: string;
+}
+
+export type SendSession = DmSendSession | ChannelSendSession;
+
+/** Server channels: encrypt only when a secret is set AND encryption is turned on for the channel. */
+export function modeForChannelSecrets(rec: Pick<ChannelSecretsRecord, "enabled" | "current" | "keys"> | undefined): SendMode {
+    if (!rec || !rec.enabled) return { mode: "off" };
+    if (!rec.keys.some(k => k.keyId === rec.current)) {
+        // Enabled but the current secret is missing: never fall back to plaintext.
+        return { mode: "blocked", reason: "This channel's secret is missing. Set a secret or turn encryption off." };
+    }
+    return { mode: "encrypt" };
+}
+
 export interface SendDeps {
     /** False if the stores failed to load. */
     isReady(): boolean;
-    /** True for 1:1 DM channels (the only place encryption can be on). */
+    /** True for 1:1 DM channels. */
     isDm(channelId: string): boolean;
+    /**
+     * Used only when the stores did not load: may this (non-DM) channel be encrypting? Must return true
+     * when that cannot be ruled out. If it throws, the send is cancelled.
+     */
+    mayBeEncrypting?(channelId: string): boolean;
     getMode(channelId: string): SendMode;
     getSession(channelId: string): Promise<SendSession>;
     fallbackText(): string;
@@ -78,13 +107,17 @@ function failureReason(e: unknown): string {
     return "Encryption failed, so the message was not sent.";
 }
 
+const NOT_READY = "Discrypt did not load correctly. Reload Discord or disable the plugin.";
+
+/** Stores not loaded: we cannot tell whether this channel is encrypted, so do not risk plaintext. */
+function blockedWhenNotReady(deps: SendDeps, channelId: string): boolean {
+    return deps.isDm(channelId) || (deps.mayBeEncrypting?.(channelId) ?? false);
+}
+
 /** Shared gate: returns a final decision, or the mode when we must go on and encrypt. */
 function gate(deps: SendDeps, channelId: string): Decision | "encrypt" {
     if (!deps.isReady()) {
-        // We cannot tell whether this DM is encrypted, so do not risk plaintext.
-        return deps.isDm(channelId)
-            ? cancel("Discrypt did not load correctly. Reload Discord or disable the plugin.")
-            : { action: "pass" };
+        return blockedWhenNotReady(deps, channelId) ? cancel(NOT_READY) : { action: "pass" };
     }
     const m = deps.getMode(channelId);
     if (m.mode === "off") return { action: "pass" };
@@ -95,16 +128,27 @@ function gate(deps: SendDeps, channelId: string): Decision | "encrypt" {
 async function seal(deps: SendDeps, channelId: string, plaintext: string): Promise<Decision> {
     const session = await deps.getSession(channelId);
     const fallbackText = deps.fallbackText();
-    const blob = await sealMessage({
-        key: session.key,
-        plaintext,
-        channelId,
-        senderUserId: session.myUserId,
-        senderKeyId: session.myKeyId,
-        recipientKeyId: session.peerKeyId,
-        fallbackText,
-        limit: deps.messageLimit?.()
-    });
+    const limit = deps.messageLimit?.();
+    const blob = session.kind === "channel"
+        ? await sealChannelMessage({
+            key: session.key,
+            plaintext,
+            channelId,
+            senderUserId: session.myUserId,
+            secretId: session.secretId,
+            fallbackText,
+            limit
+        })
+        : await sealMessage({
+            key: session.key,
+            plaintext,
+            channelId,
+            senderUserId: session.myUserId,
+            senderKeyId: session.myKeyId,
+            recipientKeyId: session.peerKeyId,
+            fallbackText,
+            limit
+        });
     return { action: "replace", content: formatMessageContent(fallbackText, blob) };
 }
 
@@ -158,9 +202,7 @@ export interface OutgoingEdit {
 export async function encryptEdit(deps: SendDeps, edit: OutgoingEdit): Promise<Decision> {
     try {
         if (!deps.isReady()) {
-            return deps.isDm(edit.channelId)
-                ? cancel("Discrypt did not load correctly. Reload Discord or disable the plugin.")
-                : { action: "pass" };
+            return blockedWhenNotReady(deps, edit.channelId) ? cancel(NOT_READY) : { action: "pass" };
         }
         const m = deps.getMode(edit.channelId);
         const originalWasEncrypted = edit.originalContent !== undefined && parseMessageContent(edit.originalContent) !== null;

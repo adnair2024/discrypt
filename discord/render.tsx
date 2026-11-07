@@ -30,11 +30,14 @@ const MUTED_COLOR = "var(--text-muted, #949ba4)";
 const muted = { color: MUTED_COLOR, fontSize: "0.875rem" } as const;
 const body = (green: boolean) => ({ color: green ? GREEN : TEXT_COLOR, fontSize: "1rem", lineHeight: "1.375rem" }) as const;
 
-function Badge({ verified }: { verified: boolean; }) {
+function Badge({ verified, shared }: { verified: boolean; shared?: boolean; }) {
+    // Shared channel secrets have no per-person verification, so they get their own colour and wording.
+    const color = shared ? "var(--text-link, #00a8fc)" : verified ? "var(--status-positive)" : "var(--status-warning)";
+    const label = shared ? "shared channel secret" : verified ? "verified" : "unverified";
     return (
         <span
-            title={`Encrypted with Discrypt · ${verified ? "verified" : "unverified"}`}
-            style={{ marginRight: 6, color: verified ? "var(--status-positive)" : "var(--status-warning)", cursor: "default" }}
+            title={`Encrypted with Discrypt · ${label}`}
+            style={{ marginRight: 6, color, cursor: "default" }}
         >
             🔒
         </span>
@@ -104,7 +107,7 @@ export function DecryptedAccessory({ message }: { message: Message; }) {
             peerUserId: getDmPeerId(message.channel_id)
         }).then(result => {
             if (!alive) return;
-            if (result?.ok) decryptedCache.set(cacheKey, { text: result.text, verified: result.verified });
+            if (result?.ok) decryptedCache.set(cacheKey, { text: result.text, verified: result.verified, shared: result.shared });
             setOutcome(result);
         });
         return () => void (alive = false);
@@ -116,7 +119,7 @@ export function DecryptedAccessory({ message }: { message: Message; }) {
 
     return (
         <div className={VIEW_CLASS} style={body(greenText)}>
-            {showBadges && <Badge verified={outcome.verified} />}
+            {showBadges && <Badge verified={outcome.verified} shared={outcome.shared} />}
             {renderMarkdown(outcome.text, message)}
             {edited && <span style={{ ...muted, fontSize: "0.625rem", marginLeft: 4 }}>(edited)</span>}
         </div>

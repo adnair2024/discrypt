@@ -9,6 +9,15 @@ import { ChannelStore, UserStore } from "@webpack/common";
 // Discord channel type for a 1:1 DM (ChannelType.DM). Group DMs (3) are out of scope for v1.
 const CHANNEL_TYPE_DM = 1;
 
+// Guild channel types that can use a shared channel secret: text (0), announcement (5), public
+// thread (11) and private thread (12). Voice, forum containers, stages etc. have no usual chat bar.
+const SECRET_CHANNEL_TYPES = new Set([0, 5, 11, 12]);
+
+export function isSecretChannel(channelId: string): boolean {
+    const channel = ChannelStore.getChannel(channelId);
+    return !!channel && !!channel.guild_id && SECRET_CHANNEL_TYPES.has(channel.type);
+}
+
 export function getMyUserId(): string | undefined {
     return UserStore.getCurrentUser()?.id;
 }

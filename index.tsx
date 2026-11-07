@@ -21,8 +21,10 @@ import { clearChannelsCache, initChannels } from "./store/channels";
 import { dataStoreBackend } from "./store/db";
 import { clearIdentityCache, initIdentity } from "./store/identity";
 import { clearPeersCache, initPeers } from "./store/peers";
+import { clearSecretsCache, initSecrets } from "./store/secrets";
 import hideCiphertextStyle from "./style.css?managed";
-import { LockButton, LockIcon } from "./ui/LockButton";
+import { LockButton } from "./ui/LockButton";
+import { LockIcon } from "./ui/LockIcon";
 
 const BUTTON_ID = "Discrypt";
 
@@ -60,7 +62,7 @@ export default definePlugin({
         addChatBarButton(BUTTON_ID, LockButton, LockIcon);
         setBackend(dataStoreBackend);
         try {
-            await Promise.all([initIdentity(), initPeers(), initChannels()]);
+            await Promise.all([initIdentity(), initPeers(), initChannels(), initSecrets()]);
             setReady(true);
             setHandshakeReady(true);
             debug("Discrypt ready");
@@ -81,5 +83,6 @@ export default definePlugin({
         clearIdentityCache();
         clearPeersCache();
         clearChannelsCache();
+        clearSecretsCache();
     }
 });

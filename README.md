@@ -23,7 +23,8 @@ friend's computer when they read it. Discord only stores and relays scrambled te
 | ❌ **Metadata**: who you talk to, when, how often, message sizes | Discord can still see this |
 | ❌ **Malware** or anyone with access to your computer or Discord session | Out of scope |
 | ❌ Attachments, images, stickers, voice | Text only for now |
-| ❌ Group DMs and servers | 1:1 DMs only for now |
+| ⚠️ Server channels | Supported with a **shared secret**, which is much weaker than a DM: see "Server channels" below |
+| ❌ Group DMs | Not supported |
 | ❌ Forward secrecy | If your key is ever stolen, past messages can be read |
 
 Things that behave differently in an encrypted chat:
@@ -121,6 +122,29 @@ Both of you need Discrypt.
 
 To send one message **without** encryption, start it with `!plain ` (you'll be asked to confirm the first time).
 You can change the prefix in the plugin settings.
+
+## Server channels (shared secret)
+
+In a server channel there is no single person to exchange keys with, so Discrypt uses **one secret that everyone
+who should read the channel enters**. Click the lock in a server channel:
+
+- **Create a secret** gives you a random one to copy. Share it **privately** (for example in an encrypted Discrypt
+  DM), never in the channel itself.
+- **I was given a secret** is where the others paste it. Capitals and dashes don't matter.
+
+The lock turns **blue**. Be clear about what that means, because it is *weaker* than a DM:
+
+- **Anyone with the secret can read everything**, including old messages. If the secret leaks, so does the history.
+- There are **no safety numbers** and no way to tell who has the secret. Treat it like a shared password.
+- **Anyone in the server can see the encrypted text.** A weak secret can be guessed offline, so use the generated
+  one, or a long passphrase (16+ characters).
+- **`@mentions` inside encrypted messages don't ping anyone**, and bots and moderators only see scrambled text.
+- To lock someone out of *new* messages, pick **Change secret** and share the new one. They can still read what
+  they already have, and nothing here can take that back.
+- People without Discrypt just see a line saying the message is encrypted.
+
+The same `!plain ` prefix, edits and length limit work as in DMs. Channel secrets appear under **Channel secrets** in
+the plugin settings, and are included in your key backups.
 
 ## Verify safety numbers (do this!)
 

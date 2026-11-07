@@ -13,6 +13,7 @@ import { exportBackup, importBackup, MIN_PASSPHRASE_LENGTH, passphraseStrength }
 import { applyBackup } from "../discord/actions";
 import { getIdentity } from "../store/identity";
 import { getAllPeers } from "../store/peers";
+import { getAllChannelSecrets } from "../store/secrets";
 import { type BackupData, makeBackupData, validateBackupData } from "../store/snapshot";
 
 interface DialogProps {
@@ -37,7 +38,7 @@ function ExportModal({ onError, ...modal }: DialogProps) {
     const run = async () => {
         setBusy(true);
         try {
-            const file = await exportBackup(makeBackupData(getIdentity(), getAllPeers()), pass);
+            const file = await exportBackup(makeBackupData(getIdentity(), getAllPeers(), getAllChannelSecrets()), pass);
             const day = new Date().toISOString().slice(0, 10);
             saveFile(new File([file], `discrypt-${day}.discrypt-backup`, { type: "application/json" }));
             showToast({ text: "Discrypt backup exported", variant: "success" });

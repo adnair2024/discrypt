@@ -240,3 +240,88 @@ test("edits ignore the plain prefix: an encrypted message stays encrypted", asyn
     const d = await encryptEdit(withPlain, { channelId: CH, content: "!plain now plaintext", originalContent: original });
     assert.ok(d.action === "replace" && d.content.includes("DC1:") && !d.content.includes("now plaintext"));
 });
+
+// ---------------------------------------------------------------- server channels (shared secret)
+
+async function channelFixture(mode: SendMode = { mode: "encrypt" }) {
+    const { deriveChannelKey, importChannelKey } = await import("../crypto/channel");
+    const { keyBytes, keyId } = await deriveChannelKey("correct horse battery staple", CH, 1000);
+    const key = await importChannelKey(keyBytes);
+    const session: SendSession = { kind: "channel", key, myUserId: ME, secretId: keyId };
+    const deps: SendDeps = {
+        isReady: () => true,
+        isDm: () => false,
+        getMode: () => mode,
+        getSession: async () => session,
+        fallbackText: () => DEFAULT_FALLBACK_TEXT
+    };
+    return { deps, key };
+}
+
+test("channel: a message is sealed with the channel secret and a member can open it", async () => {
+    const { openChannelMessage } = await import("../crypto/channel");
+    const { deps, key } = await channelFixture();
+    const d = await encryptOutgoing(deps, outgoing("meet at 5 :)"));
+    assert.equal(d.action, "replace");
+    if (d.action !== "replace") return;
+    assert.ok(!d.content.includes("meet at"), "plaintext leaked");
+    const blob = parseMessageContent(d.content);
+    assert.ok(blob);
+    assert.equal(blob[1], 3, "channel messages use type 0x03");
+    assert.equal(await openChannelMessage({ key, blob, channelId: CH, senderUserId: ME }), "meet at 5 :)");
+});
+
+test("channel: encryption off passes untouched; a missing current secret is blocked, never plaintext", async () => {
+    const { modeForChannelSecrets } = await import("../discord/sendCore");
+    assert.deepEqual(modeForChannelSecrets(undefined), { mode: "off" });
+    assert.deepEqual(modeForChannelSecrets({ enabled: false, current: "a", keys: [] }), { mode: "off" });
+    const k = { keyId: "a", secret: "s", key: "k", addedAt: 1 };
+    assert.deepEqual(modeForChannelSecrets({ enabled: true, current: "a", keys: [k] }), { mode: "encrypt" });
+    assert.equal(modeForChannelSecrets({ enabled: true, current: "gone", keys: [k] }).mode, "blocked");
+    assert.equal(modeForChannelSecrets({ enabled: true, current: "a", keys: [] }).mode, "blocked");
+
+    const { deps } = await channelFixture({ mode: "off" });
+    assert.deepEqual(await encryptOutgoing(deps, outgoing("hi")), { action: "pass" });
+});
+
+test("channel FAIL CLOSED: any dependency failing cancels, never passes", async () => {
+    const { deps } = await channelFixture();
+    const broken: SendDeps[] = [
+        { ...deps, getSession: async () => { throw new Error("no secret"); } },
+        { ...deps, getSession: async () => ({ ...(await deps.getSession(CH)), secretId: "not-an-id" }) },
+        { ...deps, getSession: async () => ({ ...(await deps.getSession(CH)), key: {} as CryptoKey }) },
+        { ...deps, getMode: () => { throw new Error("store"); } }
+    ];
+    for (const d of broken) assertCancel(await encryptOutgoing(d, outgoing("secret")));
+});
+
+test("channel: stores not loaded blocks channels that may be encrypting, lets others through", async () => {
+    const { deps } = await channelFixture({ mode: "off" });
+    const notReady = { ...deps, isReady: () => false };
+
+    // (send.ts always supplies the hint, and it answers "yes" whenever the mirror cannot be read, see the
+    // mirror tests in secrets.test.ts; without any hint function a non-DM channel simply passes.)
+    // hint says this channel is encrypting: block
+    assertCancel(await encryptOutgoing({ ...notReady, mayBeEncrypting: () => true }, outgoing("hi")));
+    // hint says it is not: pass
+    assert.equal((await encryptOutgoing({ ...notReady, mayBeEncrypting: () => false }, outgoing("hi"))).action, "pass");
+    // the hint itself failing is a cancel
+    assertCancel(await encryptOutgoing({ ...notReady, mayBeEncrypting: () => { throw new Error("storage"); } }, outgoing("hi")));
+    // edits behave the same
+    assertCancel(await encryptEdit({ ...notReady, mayBeEncrypting: () => true }, { channelId: CH, content: "x", originalContent: "y" }));
+    assert.equal((await encryptEdit({ ...notReady, mayBeEncrypting: () => false }, { channelId: CH, content: "x", originalContent: "y" })).action, "pass");
+});
+
+test("channel: editing an encrypted channel message re-encrypts it; attachments are blocked; !plain works", async () => {
+    const { deps } = await channelFixture();
+    const sealed = await encryptOutgoing(deps, outgoing("original"));
+    assert.equal(sealed.action, "replace");
+    const original = sealed.action === "replace" ? sealed.content : "";
+
+    const edit = await encryptEdit(deps, { channelId: CH, content: "edited", originalContent: original });
+    assert.ok(edit.action === "replace" && edit.content.includes("DC1:") && !edit.content.includes("edited"));
+
+    assertCancel(await encryptOutgoing(deps, outgoing("hi", { hasAttachments: true })));
+    const plain = await encryptOutgoing({ ...deps, plainPrefix: () => "!plain ", confirmPlain: async () => true }, outgoing("!plain hello all"));
+    assert.deepEqual(plain, { action: "replace", content: "hello all" });
+});

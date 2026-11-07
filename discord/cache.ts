@@ -45,6 +45,8 @@ export const DEFAULT_CACHE_SIZE = 2000;
 export interface DecryptedEntry {
     text: string;
     verified: boolean;
+    /** Encrypted with a shared channel secret (anyone with the secret can read it). */
+    shared?: boolean;
 }
 
 /** messageId + editedTimestamp -> decrypted text. Cleared on stop and whenever keys change. */

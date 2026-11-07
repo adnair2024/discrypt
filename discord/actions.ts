@@ -6,14 +6,16 @@
 
 import { sendMessage } from "@utils/discord";
 
-import { fromBase64Url } from "../crypto/encoding";
+import { checkSecretStrength, deriveChannelKey, displaySecret } from "../crypto/channel";
+import { fromBase64Url, toBase64Url } from "../crypto/encoding";
 import { encodeAnnouncement, formatAnnouncementContent } from "../crypto/wire";
 import { getChannelRecord, listChannels, setChannelState } from "../store/channels";
 import { getIdentity, replaceIdentity, resetIdentity } from "../store/identity";
 import { getAllPeers, getPeer, removePeer, replacePeers, setPeerVerified } from "../store/peers";
-import { type BackupData, mergeIdentity, mergePeers } from "../store/snapshot";
+import { addChannelSecret, getAllChannelSecrets, getChannelSecrets, removeChannelSecrets, replaceChannelSecrets, setChannelEncryption } from "../store/secrets";
+import { type BackupData, mergeChannelSecrets, mergeIdentity, mergePeers } from "../store/snapshot";
 import { notifyKeysChanged } from "./cache";
-import { getDmPeerId } from "./context";
+import { getDmPeerId, isSecretChannel } from "./context";
 import { canVerify, stateOnAccept, stateOnEnable, stateOnRemoveVerification, stateOnVerify } from "./handshakeCore";
 import { keyCache } from "./session";
 
@@ -148,9 +150,48 @@ export async function forgetPeer(userId: string): Promise<void> {
 export async function applyBackup(data: BackupData, useImportedAsCurrent: boolean): Promise<void> {
     const identity = mergeIdentity(getIdentity(), data.identity, useImportedAsCurrent);
     const peers = mergePeers(getAllPeers(), data.peers);
+    const channelSecrets = mergeChannelSecrets(getAllChannelSecrets(), data.channelSecrets);
     await replaceIdentity(identity);
     await replacePeers(peers);
+    await replaceChannelSecrets(channelSecrets);
     keyCache.clear();
     if (useImportedAsCurrent) await switchOffActiveChannels();
+    notifyKeysChanged();
+}
+
+// ---------------------------------------------------------------- shared channel secrets (server channels)
+
+/**
+ * Use this secret for a server channel and turn encryption on. The secret is checked for strength
+ * (anyone in a public server can read the ciphertext and guess offline), then the key is derived with
+ * PBKDF2, which takes a moment. Older secrets for the channel are kept so old messages stay readable.
+ */
+export async function setChannelSecret(channelId: string, secret: string): Promise<void> {
+    if (!isSecretChannel(channelId)) throw new Error("Shared secrets are only available in server channels");
+    const check = checkSecretStrength(secret);
+    if (!check.ok) throw new Error(check.reason ?? "That secret is too weak");
+
+    const { keyBytes, keyId } = await deriveChannelKey(secret, channelId);
+    await addChannelSecret(channelId, { keyId, secret: displaySecret(secret), key: toBase64Url(keyBytes) });
+    notifyKeysChanged();
+}
+
+/** Turn encryption back on with the secret the channel already has. */
+export async function enableChannelEncryption(channelId: string): Promise<void> {
+    if (!getChannelSecrets(channelId)) throw new Error("This channel has no secret yet");
+    await setChannelEncryption(channelId, true);
+    notifyKeysChanged();
+}
+
+/** Stop encrypting new messages. The secrets are kept, so history stays readable. */
+export async function disableChannelEncryption(channelId: string): Promise<void> {
+    await setChannelEncryption(channelId, false);
+    notifyKeysChanged();
+}
+
+/** Forget a channel's secrets entirely. Its encrypted messages become unreadable until a secret is entered again. */
+export async function forgetChannelSecrets(channelId: string): Promise<void> {
+    await removeChannelSecrets(channelId);
+    keyCache.clear();
     notifyKeysChanged();
 }
