@@ -5,7 +5,7 @@
  */
 
 import type { Message } from "@vencord/discord-types";
-import { Parser, useEffect, useState } from "@webpack/common";
+import { Parser, SelectedChannelStore, useEffect, useState } from "@webpack/common";
 
 import { parseMessageContent } from "../crypto/wire";
 import { settings } from "../settings";
@@ -20,7 +20,15 @@ import { decryptContent,type DecryptOutcome } from "./decrypt";
 //
 // Message objects in Flux stores are never mutated; plaintext lives only in an in-memory LRU cache.
 
-const muted = { color: "var(--text-muted)", fontSize: "0.875rem" } as const;
+// Explicit colours and sizes: the accessory area does not inherit Discord's message text styling, which
+// left decrypted text nearly invisible on dark themes. Discord renames its colour variables now and
+// then, so each one has fallbacks.
+const TEXT_COLOR = "var(--text-default, var(--text-normal, #dbdee1))";
+const GREEN = "var(--text-positive, var(--status-positive, #23a55a))";
+const MUTED_COLOR = "var(--text-muted, #949ba4)";
+
+const muted = { color: MUTED_COLOR, fontSize: "0.875rem" } as const;
+const body = (green: boolean) => ({ color: green ? GREEN : TEXT_COLOR, fontSize: "1rem", lineHeight: "1.375rem" }) as const;
 
 function Badge({ verified }: { verified: boolean; }) {
     return (
@@ -33,10 +41,34 @@ function Badge({ verified }: { verified: boolean; }) {
     );
 }
 
+/**
+ * Render decrypted text with Discord's own markdown parser, called the way Vencord's other plugins
+ * render message bodies (inline + message state). If the parser throws or returns nothing visible,
+ * fall back to the plain text so decrypted content can never silently disappear.
+ */
+function renderMarkdown(text: string, message: Message): React.ReactNode {
+    try {
+        const parsed: unknown = Parser.parse(text, true, {
+            channelId: message.channel_id,
+            messageId: message.id,
+            allowLinks: true,
+            allowHeading: true,
+            allowList: true,
+            allowEmojiLinks: true,
+            viewingChannelId: SelectedChannelStore.getChannelId()
+        });
+        const empty = parsed == null || parsed === "" || (Array.isArray(parsed) && parsed.length === 0);
+        if (text !== "" && !empty) return parsed as React.ReactNode;
+    } catch {
+        // use the plain text below
+    }
+    return <span style={{ whiteSpace: "pre-wrap" }}>{text}</span>;
+}
+
 export function DecryptedAccessory({ message }: { message: Message; }) {
     const [epoch, setEpoch] = useState(0);
     const [outcome, setOutcome] = useState<DecryptOutcome | null | undefined>(undefined);
-    const { showRawCiphertext, showBadges } = settings.use(["showRawCiphertext", "showBadges"]);
+    const { showRawCiphertext, showBadges, greenText } = settings.use(["showRawCiphertext", "showBadges", "greenText"]);
 
     useEffect(() => onKeysChanged(() => setEpoch(n => n + 1)), []);
 
@@ -82,16 +114,10 @@ export function DecryptedAccessory({ message }: { message: Message; }) {
     if (outcome === undefined) return <div className={VIEW_CLASS} style={muted}>🔒 Decrypting…</div>;
     if (!outcome.ok) return <div className={VIEW_CLASS} style={muted}>{outcome.label}</div>;
 
-    let body: unknown = outcome.text;
-    try {
-        body = Parser.parse(outcome.text);
-    } catch {
-        // fall back to plain text if the parser fails
-    }
     return (
-        <div className={VIEW_CLASS}>
+        <div className={VIEW_CLASS} style={body(greenText)}>
             {showBadges && <Badge verified={outcome.verified} />}
-            {body as React.ReactNode}
+            {renderMarkdown(outcome.text, message)}
             {edited && <span style={{ ...muted, fontSize: "0.625rem", marginLeft: 4 }}>(edited)</span>}
         </div>
     );

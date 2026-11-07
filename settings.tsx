@@ -45,6 +45,11 @@ export const settings = definePluginSettings({
         description: "Show a lock badge next to decrypted messages (green when verified, yellow when not)",
         default: true
     },
+    greenText: {
+        type: OptionType.BOOLEAN,
+        description: "Show decrypted messages in green so they stand out from normal messages",
+        default: true
+    },
     safetyNumberStyle: {
         type: OptionType.SELECT,
         description: "How safety numbers are shown by default",
