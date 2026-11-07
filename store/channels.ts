@@ -14,6 +14,12 @@ export interface ChannelRecord {
     state: ChannelState;
     peerUserId: string;
     updatedAt: number;
+    /**
+     * Server timestamp (ms) of the newest peer key announcement already handled in this channel.
+     * Announcements that are not newer are ignored, so history is not re-offered on every open.
+     * Optional: added after the first v1 draft, absent means "none handled yet".
+     */
+    lastAnnouncementTs?: number;
 }
 
 let channels: Record<string, ChannelRecord> = {};
@@ -31,8 +37,17 @@ export function getChannelRecord(channelId: string): ChannelRecord | undefined {
     return channels[channelId];
 }
 
-export async function setChannelState(channelId: string, peerUserId: string, state: ChannelState, now: number = Date.now()): Promise<void> {
-    const next = { ...channels, [channelId]: { v: 1 as const, state, peerUserId, updatedAt: now } };
+export async function setChannelState(
+    channelId: string,
+    peerUserId: string,
+    state: ChannelState,
+    opts: { lastAnnouncementTs?: number; now?: number; } = {}
+): Promise<void> {
+    const prev = channels[channelId];
+    const lastAnnouncementTs = opts.lastAnnouncementTs ?? prev?.lastAnnouncementTs;
+    const rec: ChannelRecord = { v: 1, state, peerUserId, updatedAt: opts.now ?? Date.now() };
+    if (lastAnnouncementTs !== undefined) rec.lastAnnouncementTs = lastAnnouncementTs;
+    const next = { ...channels, [channelId]: rec };
     await dbSet("channels", next);
     channels = next;
 }

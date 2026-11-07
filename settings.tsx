@@ -22,6 +22,11 @@ export const settings = definePluginSettings({
         description: "Line shown to people without Discrypt, above the hidden ciphertext",
         default: DEFAULT_FALLBACK_TEXT
     },
+    autoReplyHandshake: {
+        type: OptionType.BOOLEAN,
+        description: "Automatically reply with your key when someone offers to encrypt (sends a message without asking you first). Off by default.",
+        default: false
+    },
     showRawCiphertext: {
         type: OptionType.BOOLEAN,
         description: "Show the raw ciphertext instead of decrypting (debugging)",
@@ -34,7 +39,7 @@ export const settings = definePluginSettings({
     },
     devMode: {
         type: OptionType.BOOLEAN,
-        description: "Developer mode: manually paste a peer's public key (Phase 2 only; replaced by automatic key exchange)",
+        description: "Developer mode: manually paste a peer's public key (bypasses the handshake; for debugging)",
         default: false
     },
     devPanel: {
