@@ -1,29 +1,44 @@
-# Discrypt
+<div align="center">
 
-End-to-end encrypted Discord DMs, as a [Vencord](https://vencord.dev) userplugin.
+# 🔒 Discrypt
 
-Discrypt encrypts your message on **your** computer before Discord ever sees it, and decrypts it on your
-friend's computer when they read it. Discord only stores and relays scrambled text. You each need the plugin.
+**End-to-end encrypted Discord messages, as a [Vencord](https://vencord.dev) plugin.**
 
-> **Read this first**
->
-> - Using a client mod such as Vencord or Vesktop is **against Discord's Terms of Service**. Accounts can,
->   in principle, be actioned for it. You install and use this at your own risk.
-> - This is a hobby project. It has not been audited by a security professional.
+Your message is encrypted on your computer before Discord ever sees it, and decrypted on your friend's
+computer when they read it. Discord only stores scrambled text.
 
-## What it protects (and what it doesn't)
+[Install](#install) · [Use it](#use-it) · [What it protects](#what-it-protects) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works)
+
+</div>
+
+> [!WARNING]
+> - Client mods such as Vencord and Vesktop are **against Discord's Terms of Service**. You install and use this
+>   at your own risk.
+> - This is a hobby project and has **not been security audited**. Don't rely on it for anything where a
+>   mistake would be dangerous.
+
+## Highlights
+
+- **One-click lock** in the chat bar. Key exchange happens automatically, and only when you click.
+- **Safety numbers** (digits or emoji) to prove nobody is sitting in the middle.
+- **Clear lock colours** for every state: off, waiting, encrypted, verified, key changed.
+- **Readable fallback**: people without the plugin just see "🔒 Encrypted with Discrypt" and a hidden blob.
+- **Fails closed**: if anything goes wrong while sending in an encrypted chat, **nothing is sent**.
+- **Key backups** protected by a passphrase, and **server channels** via a shared secret.
+- No dependencies: it only uses the browser's built-in Web Crypto.
+
+## What it protects
 
 | | |
 |---|---|
 | ✅ Message **content** from Discord, its servers, logs and breaches | Encrypted on your device |
 | ✅ Anyone watching the network | On top of normal HTTPS |
-| ✅ Someone reading the DM **without** the plugin | They only see a small "Encrypted with Discrypt" line and a hidden blob |
-| ✅ Someone swapping keys to sit in the middle | **Only if you verify safety numbers** (see below) |
-| ✅ A message copied into another chat or reposted as someone else | Fails verification |
-| ❌ **Metadata**: who you talk to, when, how often, message sizes | Discord can still see this |
-| ❌ **Malware** or anyone with access to your computer or Discord session | Out of scope |
-| ❌ Attachments, images, stickers, voice | Text only for now |
-| ⚠️ Server channels | Supported with a **shared secret**, which is much weaker than a DM: see "Server channels" below |
+| ✅ Someone reading the chat **without** the plugin | They only see a short line and a hidden blob |
+| ✅ A message copied into another chat, or reposted as someone else | Fails verification |
+| ✅ Someone swapping keys to sit in the middle | **Only if you verify safety numbers** |
+| ❌ **Metadata**: who you talk to, when, how often, message sizes | Discord still sees this |
+| ❌ **Malware**, or anyone with access to your computer or Discord session | Out of scope |
+| ❌ Attachments, images, stickers, voice | Text only |
 | ❌ Group DMs | Not supported |
 | ❌ Forward secrecy | If your key is ever stolen, past messages can be read |
 
@@ -31,25 +46,26 @@ Things that behave differently in an encrypted chat:
 
 - **Notifications** show the "Encrypted with Discrypt" line, not your message.
 - **`@mentions` inside an encrypted message don't ping anyone**, because Discord can't read them.
-- Encrypted messages are limited to about **1,400 characters** (about 2,900 with Nitro). Longer ones are blocked with a message instead of being sent.
+- Messages are limited to about **1,400 characters** (about 2,900 with Nitro). Longer ones are blocked with a
+  message instead of being sent.
 
 ## Install
 
-Discrypt is a Vencord *userplugin*, so you build Vencord from source with Discrypt inside it, then point
+Discrypt is a Vencord *userplugin*: you build Vencord from source with Discrypt inside it, then point
 [Vesktop](https://vesktop.dev) at your build.
 
-I tested the steps below on **Linux with Vesktop**. The Windows and macOS commands follow the same
-process but I have not run them on those systems.
+> Tested on **Linux with Vesktop**. The Windows and macOS commands follow the same process but I haven't run them
+> on those systems. Regular Discord with Vencord should work too (it only uses shared plugin APIs) but is untested.
 
 ### 1. Install the tools
 
-You need **Git**, **Node.js 22 or newer**, and **pnpm**.
+You need **Git**, **Node.js 22 or newer** and **pnpm**, plus **Vesktop** from <https://vesktop.dev>.
 
-- **Linux** (Arch: `sudo pacman -S git nodejs npm`, Debian/Ubuntu: `sudo apt install git nodejs npm`, then use a recent Node if your distro's is older), then `npm install -g pnpm`
-- **macOS**: `brew install git node`, then `npm install -g pnpm`
-- **Windows** (PowerShell): `winget install Git.Git OpenJS.NodeJS`, reopen PowerShell, then `npm install -g pnpm`
-
-Also install **Vesktop** from <https://vesktop.dev>.
+| OS | Command |
+|---|---|
+| Linux | Arch: `sudo pacman -S git nodejs npm` · Debian/Ubuntu: `sudo apt install git nodejs npm` (use a recent Node), then `npm install -g pnpm` |
+| macOS | `brew install git node`, then `npm install -g pnpm` |
+| Windows | In PowerShell: `winget install Git.Git OpenJS.NodeJS`, reopen PowerShell, then `npm install -g pnpm` |
 
 ### 2. Build Vencord with Discrypt
 
@@ -75,129 +91,161 @@ pnpm build
 Set-Content -Path dist\package.json -Value '{}'
 ```
 
-The last line (`dist/package.json`) matters: Vesktop treats a folder without it as incomplete and
-**replaces your build with the stock Vencord**, which silently removes Discrypt.
+> [!IMPORTANT]
+> Don't skip the last line. Vesktop treats a folder without `dist/package.json` as incomplete and **replaces your
+> build with stock Vencord**, which silently removes Discrypt.
 
 ### 3. Point Vesktop at your build
 
-1. Open Vesktop and go to **User Settings → Vesktop Settings**.
-2. Scroll to the bottom, **Developer Options → Open Developer Settings**.
+1. Open Vesktop → **User Settings → Vesktop Settings**.
+2. Scroll to the bottom: **Developer Options → Open Developer Settings**.
 3. Under **Vencord Location**, choose the `dist` folder inside the `Vencord` folder you just built.
-4. **Fully quit Vesktop** (right-click its tray icon → Quit; closing the window is not enough) and start it again.
-5. Open **Vencord → Plugins**, search for **Discrypt**, and switch it on.
-
-If Discrypt isn't in the list, Vesktop is loading a different Vencord. Run `pnpm build` again and make sure
-`dist/package.json` exists.
+4. **Fully quit Vesktop** (right-click the tray icon → Quit, because closing the window isn't enough) and start it again.
+5. Open **Vencord → Plugins**, search for **Discrypt** and switch it on.
 
 ### Updating
 
 ```sh
 cd Vencord/src/userplugins/discrypt && git pull && cd ../../.. && pnpm build
 ```
-then press **Ctrl+R** in Vesktop.
+Then press **Ctrl+R** in Vesktop.
 
-### Using regular Discord with Vencord instead of Vesktop
+## Use it
 
-Discrypt only uses shared Vencord plugin APIs, so it should work there too, but I have **not tested it**.
-Build as above, then follow Vencord's own instructions to install your build into Discord
-(`pnpm inject`, see <https://docs.vencord.dev>).
+Both people need Discrypt.
 
-## Start an encrypted chat
+### Encrypt a DM
 
-Both of you need Discrypt.
-
-1. Open the DM. Next to the emoji and gift buttons there is a **lock** icon. Click the **grey open lock**.
-   Discrypt posts a short "key exchange" message in the chat. (It only ever does this when you click.)
-2. Your friend sees a notification and a **blue lock with a dot**. They click it and choose **Enable encryption**.
-3. Both locks turn **yellow**: encrypted, but **not verified yet**. Everything you type from now on is encrypted.
+1. Open the DM. Next to the emoji and gift buttons there is a **lock**. Click the **grey open lock**. Discrypt posts a
+   short "key exchange" message. (It only does this when you click.)
+2. Your friend gets a notification and a **blue lock with a dot**. They click it and choose **Enable encryption**.
+3. Both locks turn **yellow**: encrypted, but **not verified yet**. Everything you type is now encrypted.
 
 | Lock | Meaning |
 |---|---|
-| Grey, open | Encryption off |
-| Grey, closed, dots | Waiting for your friend's key. You can't send normally until they answer |
-| Blue with a dot | Your friend offered to encrypt. Click to accept or decline |
-| Yellow | Encrypted, **not verified** |
-| Green | Encrypted and **verified** |
-| Red with `!` | Their key changed. Sending is paused until you review it |
+| ⚪ Grey, open | Encryption is off |
+| ⚪ Grey, closed, dots | Waiting for your friend's key. Normal sending is paused until they answer |
+| 🔵 Blue with a dot | Your friend offered to encrypt. Click to accept or decline |
+| 🟡 Yellow | Encrypted, **not verified** |
+| 🟢 Green | Encrypted and **verified** |
+| 🔴 Red with `!` | Their key changed. Sending is paused until you review it |
 
-To send one message **without** encryption, start it with `!plain ` (you'll be asked to confirm the first time).
-You can change the prefix in the plugin settings.
+Decrypted messages appear in green with a small lock. To send one message **without** encryption, start it with
+`!plain ` (you're asked to confirm the first time).
 
-## Server channels (shared secret)
+### Verify safety numbers
 
-In a server channel there is no single person to exchange keys with, so Discrypt uses **one secret that everyone
-who should read the channel enters**. Click the lock in a server channel:
+A yellow lock means "encrypted", not "encrypted to the right person". Someone in the middle could have swapped keys
+during the exchange. Verifying rules that out:
 
-- **Create a secret** gives you a random one to copy. Share it **privately** (for example in an encrypted Discrypt
-  DM), never in the channel itself.
-- **I was given a secret** is where the others paste it. Capitals and dashes don't matter.
-
-The lock turns **blue**. Be clear about what that means, because it is *weaker* than a DM:
-
-- **Anyone with the secret can read everything**, including old messages. If the secret leaks, so does the history.
-- There are **no safety numbers** and no way to tell who has the secret. Treat it like a shared password.
-- **Anyone in the server can see the encrypted text.** A weak secret can be guessed offline, so use the generated
-  one, or a long passphrase (16+ characters).
-- **`@mentions` inside encrypted messages don't ping anyone**, and bots and moderators only see scrambled text.
-- To lock someone out of *new* messages, pick **Change secret** and share the new one. They can still read what
-  they already have, and nothing here can take that back.
-- People without Discrypt just see a line saying the message is encrypted.
-
-The same `!plain ` prefix, edits and length limit work as in DMs. Channel secrets appear under **Channel secrets** in
-the plugin settings, and are included in your key backups.
-
-## Verify safety numbers (do this!)
-
-A yellow lock means "encrypted", but not "encrypted to the right person". Someone in the middle could have
-swapped keys during the exchange. Verifying rules that out:
-
-1. Click the yellow lock. You'll see a **safety number** (digits, or emoji if you prefer).
-2. Compare it with your friend **somewhere other than this chat**: a voice call or in person.
+1. Click the yellow lock to see your **safety number** (digits, or emoji if you prefer).
+2. Compare it with your friend **somewhere other than this chat**, such as a voice call or in person.
 3. If every part is identical, click **They match, mark as verified**. Your friend does the same.
 
 The lock turns green. You only need to do this once per person, unless their key changes.
 
-## "Key changed" and what to do
+### If a friend's key changes
 
-If a friend's key changes, the lock turns **red** and sending is blocked. Usually it's harmless: they reset
-Discrypt, reinstalled Discord, or restored on a new computer. But it is also **exactly what an interception
-looks like**, so don't just click through.
+The lock turns **red** and sending is blocked. Usually it's harmless: they reset Discrypt, reinstalled Discord or
+moved to a new computer. But it is also **exactly what an interception looks like**, so don't just click through.
 
 1. Click the red lock and read the warning.
-2. Contact your friend another way and ask whether they reset Discrypt.
-3. Compare the **new** safety number with them, as above.
-4. If it matches, choose **Numbers match, accept and verify**. If they didn't change anything, choose **Keep blocked**.
+2. Ask your friend, another way, whether they reset Discrypt.
+3. Compare the **new** safety number with them.
+4. If it matches, choose **Numbers match, accept and verify**. If they changed nothing, choose **Keep blocked**.
 
-Messages you already have keep working: the old key is kept for reading history.
+Messages you already have keep working: old keys are kept for reading history.
 
-## Back up your keys
+### Server channels (shared secret)
 
-Your keys live only in your Discord's local data. **If you lose them, you lose the ability to read your
-encrypted history.** In the plugin settings, under **Identity**:
+In a server there's no single person to exchange keys with, so Discrypt uses **one secret that everyone who should
+read the channel enters**. Click the lock in a server channel:
 
-- **Export backup** saves a `.discrypt-backup` file protected by a passphrase you choose (at least 12 characters).
-  Keep the file safe: anyone with the file *and* the passphrase can read your encrypted chats.
-- **Import backup** restores it. It adds keys to what you already have and **never silently replaces** your current
-  identity: it asks first.
-- **Reset identity** gives you a new key and keeps the old ones so history stays readable. Encryption is switched
-  off in your chats until you turn it back on, and your friends will be asked to review the change.
+- **Create a secret** gives you a random one to copy. Share it **privately** (for example in an encrypted DM), never in
+  the channel itself.
+- **I was given a secret** is where the others paste it. Capitals and dashes don't matter.
 
-The **Peers** section lists everyone you've exchanged keys with, with their verification status.
+The lock turns **blue**. This is **weaker than a DM**, so know what you're getting:
 
-## For developers
+- **Anyone with the secret can read everything**, including old messages. If it leaks, so does the history.
+- There are **no safety numbers**, and no way to tell who has the secret. Treat it like a shared password.
+- **Anyone in the server can see the encrypted text.** A weak secret can be guessed, so use the generated one or a long
+  passphrase (16+ characters).
+- **`@mentions` don't ping**, and bots and moderators see only scrambled text.
+- To lock someone out of *new* messages, pick **Change secret** and share the new one. They keep what they already have.
+
+### Back up your keys
+
+Your keys live only in your Discord's local data. **If you lose them, you lose the ability to read your encrypted
+history.** In the plugin settings, under **Identity**:
+
+- **Export backup** saves a `.discrypt-backup` file protected by a passphrase of at least 12 characters. Keep it safe:
+  anyone with the file *and* the passphrase can read your encrypted chats.
+- **Import backup** adds the keys to what you already have. It **never silently replaces** your current identity: it asks.
+- **Reset identity** gives you a new key and keeps the old ones so history stays readable. Encryption is switched off in
+  your chats until you turn it back on, and your friends are asked to review the change.
+
+**Peers** lists everyone you've exchanged keys with and their verification status. **Channel secrets** lists your
+server channels.
+
+### Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `fallbackText` | `🔒 Encrypted with Discrypt` | The line people without the plugin see |
+| `plainPrefix` | `!plain ` | Start a message with this to send it unencrypted (asks once) |
+| `autoReplyHandshake` | off | Reply to key offers automatically. This **sends a message without asking**, so it's off |
+| `showBadges` | on | Lock badge next to decrypted messages |
+| `greenText` | on | Show decrypted messages in green |
+| `safetyNumberStyle` | digits | Default view for safety numbers |
+| `showRawCiphertext` | off | Show the raw text instead of decrypting (debugging) |
+| `debug` | off | Debug logging (never logs messages or keys) |
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| **Discrypt isn't in the plugin list** | Vesktop may have replaced your build with stock Vencord. Check `dist/package.json` exists, run `pnpm build` again, then fully quit and restart Vesktop |
+| **No lock icon in the chat bar** | Make sure Discrypt is on and you reloaded with **Ctrl+R**. The lock appears in DMs and server text channels only, not in voice or group DMs |
+| **I see the raw ciphertext, not the message** | Reload with Ctrl+R. If it persists, check `showRawCiphertext` is off and look in the console (Ctrl+Shift+I) for red `Discrypt` lines |
+| **"Key unavailable"** | You don't have the key for that message, for example it came from a device whose keys you never restored. Import a backup |
+| **Sending is blocked in a DM** | Hover the lock: it's waiting for a key, or their key changed and needs review |
+| **A toast says Discrypt failed to load** | Sending in encrypted chats is blocked on purpose. Reload Discord; if it keeps happening, check the console |
+
+## How it works
+
+Everything below uses the browser's built-in Web Crypto, with no third-party crypto code.
+
+- **Keys**: each install makes an **X25519** identity key. Two people derive a shared key with ECDH, then **HKDF-SHA-256**
+  (bound to both user IDs and the channel) gives an **AES-256-GCM** key.
+- **Messages**: AES-256-GCM with a random 96-bit IV. The channel ID, the sender's Discord user ID and the key IDs are
+  authenticated, so a message copied into another chat or posted under another name **fails to decrypt**.
+- **Safety numbers**: a SHA-256 digest over both user IDs and public keys, shown as 30 digits or 8 emoji. Both sides
+  compute the same value.
+- **Server channels**: AES-256-GCM with a key from **PBKDF2-HMAC-SHA-256** (600,000 iterations, per-channel salt).
+- **Backups**: PBKDF2 (600,000 iterations) plus AES-256-GCM, in a versioned file.
+- **Wire format**: a versioned binary blob, base64url, posted as `-# 🔒 …` followed by a `||spoiler||`. Unknown versions
+  show "update the plugin" instead of being guessed at.
+- **Fail closed**: Vencord ignores errors thrown by message listeners and sends anyway, so Discrypt catches everything
+  and cancels explicitly. If its keys fail to load, DMs and previously encrypted channels are blocked, not sent in plain text.
+- **Your private key** is stored in Discord's local data (needed for backups). Malware on your machine could read it,
+  which is outside what Discrypt protects against.
+
+## Development
 
 ```sh
-# from this repo; uses the tsx already installed in your Vencord checkout
+# from this repo, using the tsx already installed in your Vencord checkout
 ../Vencord/node_modules/.bin/tsx --test tests/*.test.ts
 ```
 
-- `crypto/` is pure TypeScript on Web Crypto (X25519, HKDF-SHA-256, AES-256-GCM, PBKDF2) with no Discord imports.
-- Every encrypted message is bound to its channel and author, so it can't be replayed elsewhere.
-- If anything goes wrong while sending in an encrypted chat, **nothing is sent**: Vencord ignores errors thrown by
-  message listeners, so the plugin catches everything and cancels explicitly.
-- If you symlink this repo into `src/userplugins` instead of cloning it there, the build can't resolve Vencord's
-  import aliases. Add a local, git-ignored `tsconfig.json` containing
-  `{ "extends": "/path/to/Vencord/tsconfig.json" }`, and don't commit it.
+- `crypto/`: pure TypeScript with no Discord imports. `store/`: typed storage behind a swappable backend.
+  `discord/`: Vencord integration, with the send and handshake logic kept in pure, unit-tested modules.
+  `ui/`: the lock button, dialogs and settings sections.
+- If you **symlink** this repo into `src/userplugins` instead of cloning it there, the build can't resolve Vencord's
+  import aliases. Add a local, git-ignored `tsconfig.json` containing `{ "extends": "/path/to/Vencord/tsconfig.json" }`
+  and don't commit it.
+- Lint and type-check from the Vencord checkout:
+  `node node_modules/eslint/bin/eslint.js src/userplugins/discrypt` and `node node_modules/typescript/bin/tsc --noEmit`.
 
 ## License
 
