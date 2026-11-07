@@ -133,3 +133,18 @@ export function stateOnEnable(peer: { verified: boolean; } | undefined): Channel
 export function stateOnAccept(peer: { verified: boolean; } | undefined): ChannelState {
     return peer?.verified ? "VERIFIED" : "KEYED";
 }
+
+/** Verifying is only possible while encryption is on and the key is unchanged-and-reviewed. */
+export function canVerify(state: ChannelState | undefined): boolean {
+    return state === "KEYED" || state === "VERIFIED";
+}
+
+/** KEYED -> VERIFIED. Any other state is returned unchanged (KEY_CHANGED must be reviewed first). */
+export function stateOnVerify(state: ChannelState | undefined): ChannelState | undefined {
+    return state === "KEYED" ? "VERIFIED" : state;
+}
+
+/** VERIFIED -> KEYED. */
+export function stateOnRemoveVerification(state: ChannelState | undefined): ChannelState | undefined {
+    return state === "VERIFIED" ? "KEYED" : state;
+}

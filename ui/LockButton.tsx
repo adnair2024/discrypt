@@ -14,6 +14,7 @@ import { getDmPeerId } from "../discord/context";
 import { type ChannelState,getChannelRecord } from "../store/channels";
 import { openKeyChangedReview } from "./KeyChangedModal";
 import { openOfferDialog } from "./OfferDialog";
+import { openVerifyModal } from "./VerifyModal";
 
 // Colours come from Discord's own CSS variables so themes keep working.
 const COLORS: Record<ChannelState, string> = {
@@ -109,13 +110,18 @@ export const LockButton: ChatBarButtonFactory = ({ channel, isMainChat }) => {
             case "OFF":
                 return void run(() => enableEncryption(channel.id));
             case "OFFERED":
-                return void openOfferDialog(channel.id, peerName, reportError);
+                return void openOfferDialog(channel.id, peerId, peerName, reportError);
             case "KEY_CHANGED":
-                return void openKeyChangedReview(channel.id, peerName, reportError);
-            case "PENDING":
+                return void openKeyChangedReview(channel.id, peerId, peerName, reportError);
             case "KEYED":
+                return void openVerifyModal(channel.id, peerId, peerName, reportError);
             case "VERIFIED":
-                // Phase 4 adds "Verify safety number" / "Show safety number" to these menus.
+                return openMenu(e, [
+                    { id: "discrypt-show", label: "Show safety number", action: () => void openVerifyModal(channel.id, peerId, peerName, reportError) },
+                    resend,
+                    turnOff
+                ]);
+            case "PENDING":
                 return openMenu(e, [resend, turnOff]);
         }
     };

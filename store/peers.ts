@@ -6,7 +6,7 @@
 
 import { fromBase64Url } from "../crypto/encoding";
 import { computeKeyId, importPublicKey } from "../crypto/keys";
-import { dbGet, dbSet } from "./db";
+import { dbGet, dbSet } from "./backend";
 import { migrate } from "./migrate";
 
 export interface PeerKey {
@@ -23,6 +23,8 @@ export interface PreviousPeerKey {
     publicKey: string;
     firstSeen: number;
     replacedAt: number;
+    /** Whether this key had been marked verified when it was replaced. */
+    wasVerified?: boolean;
 }
 
 export interface PeerRecord {
@@ -70,13 +72,44 @@ export async function setPeerKey(userId: string, publicKey: string, now: number 
         v: 1,
         current: { keyId, publicKey, firstSeen: now, verified: false },
         previous: existing
-            ? [{ keyId: existing.current.keyId, publicKey: existing.current.publicKey, firstSeen: existing.current.firstSeen, replacedAt: now }, ...existing.previous]
+            ? [{
+                keyId: existing.current.keyId,
+                publicKey: existing.current.publicKey,
+                firstSeen: existing.current.firstSeen,
+                replacedAt: now,
+                wasVerified: existing.current.verified
+            }, ...existing.previous]
             : []
     };
     const next = { ...peers, [userId]: rec };
     await dbSet("peers", next);
     peers = next;
     return { changed: true, keyId };
+}
+
+/**
+ * Mark the peer's CURRENT key verified or unverified. Takes the key id the user actually compared:
+ * if the peer's key changed in the meantime this returns false and nothing is marked, so a stale
+ * comparison can never verify a different key.
+ */
+export async function setPeerVerified(userId: string, keyId: string, verified: boolean, now: number = Date.now()): Promise<boolean> {
+    const rec = peers[userId];
+    if (!rec || rec.current.keyId !== keyId) return false;
+    if (rec.current.verified === verified) return true;
+
+    const current: PeerKey = { ...rec.current, verified };
+    if (verified) current.verifiedAt = now;
+    else delete current.verifiedAt;
+
+    const next = { ...peers, [userId]: { ...rec, current } };
+    await dbSet("peers", next);
+    peers = next;
+    return true;
+}
+
+/** True if the user ever verified an earlier key of this peer (used to warn when a different key shows up). */
+export function hadVerifiedKey(userId: string): boolean {
+    return !!peers[userId]?.previous.some(k => k.wasVerified);
 }
 
 export function clearPeersCache(): void {

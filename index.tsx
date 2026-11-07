@@ -15,7 +15,9 @@ import { registerSendHooks, setReady, unregisterSendHooks } from "./discord/send
 import { keyCache } from "./discord/session";
 import { debug, logger } from "./log";
 import { settings } from "./settings";
+import { setBackend } from "./store/backend";
 import { clearChannelsCache, initChannels } from "./store/channels";
+import { dataStoreBackend } from "./store/db";
 import { clearIdentityCache, initIdentity } from "./store/identity";
 import { clearPeersCache, initPeers } from "./store/peers";
 import { LockButton, LockIcon } from "./ui/LockButton";
@@ -43,6 +45,7 @@ export default definePlugin({
         // letting plaintext through, so a failed init cannot leak messages.
         registerSendHooks();
         addChatBarButton(BUTTON_ID, LockButton, LockIcon);
+        setBackend(dataStoreBackend);
         try {
             await Promise.all([initIdentity(), initPeers(), initChannels()]);
             setReady(true);

@@ -35,7 +35,7 @@ function Badge({ verified }: { verified: boolean; }) {
 export function DecryptedAccessory({ message }: { message: Message; }) {
     const [epoch, setEpoch] = useState(0);
     const [outcome, setOutcome] = useState<DecryptOutcome | null | undefined>(undefined);
-    const { showRawCiphertext } = settings.use(["showRawCiphertext"]);
+    const { showRawCiphertext, showBadges } = settings.use(["showRawCiphertext", "showBadges"]);
 
     useEffect(() => onKeysChanged(() => setEpoch(n => n + 1)), []);
 
@@ -89,7 +89,7 @@ export function DecryptedAccessory({ message }: { message: Message; }) {
     }
     return (
         <div>
-            <Badge verified={outcome.verified} />
+            {showBadges && <Badge verified={outcome.verified} />}
             {body as React.ReactNode}
         </div>
     );

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { dbGet, dbSet } from "./db";
+import { dbGet, dbSet } from "./backend";
 import { migrate } from "./migrate";
 
 export type ChannelState = "OFF" | "PENDING" | "OFFERED" | "KEYED" | "VERIFIED" | "KEY_CHANGED";

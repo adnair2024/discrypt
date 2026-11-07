@@ -27,6 +27,19 @@ export const settings = definePluginSettings({
         description: "Automatically reply with your key when someone offers to encrypt (sends a message without asking you first). Off by default.",
         default: false
     },
+    showBadges: {
+        type: OptionType.BOOLEAN,
+        description: "Show a lock badge next to decrypted messages (green when verified, yellow when not)",
+        default: true
+    },
+    safetyNumberStyle: {
+        type: OptionType.SELECT,
+        description: "How safety numbers are shown by default",
+        options: [
+            { label: "Digits", value: "digits", default: true },
+            { label: "Emoji", value: "emoji" }
+        ]
+    },
     showRawCiphertext: {
         type: OptionType.BOOLEAN,
         description: "Show the raw ciphertext instead of decrypting (debugging)",

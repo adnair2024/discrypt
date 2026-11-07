@@ -6,13 +6,12 @@
 
 import * as DataStore from "@api/DataStore";
 
-// The only place that touches DataStore. Every record name is prefixed `discrypt:`.
+import type { Backend } from "./backend";
+
+// The only file that touches DataStore. Every record name is prefixed `discrypt:`.
 const PREFIX = "discrypt:";
 
-export function dbGet<T>(name: string): Promise<T | undefined> {
-    return DataStore.get<T>(PREFIX + name);
-}
-
-export function dbSet<T>(name: string, value: T): Promise<void> {
-    return DataStore.set(PREFIX + name, value);
-}
+export const dataStoreBackend: Backend = {
+    get: <T>(name: string) => DataStore.get<T>(PREFIX + name),
+    set: <T>(name: string, value: T) => DataStore.set(PREFIX + name, value)
+};

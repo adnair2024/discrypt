@@ -5,7 +5,7 @@
  */
 
 import { generateIdentity, type IdentityKey, verifyIdentity } from "../crypto/keys";
-import { dbGet, dbSet } from "./db";
+import { dbGet, dbSet } from "./backend";
 import { migrate } from "./migrate";
 
 export interface RetiredIdentityKey extends IdentityKey {
