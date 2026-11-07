@@ -1,0 +1,168 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Ashwin Nair and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Fail-closed send/edit decision logic. This file has NO Vencord/Discord imports so it can be
+// unit tested in plain Node. It decides what to do with an outgoing message and defaults to
+// CANCEL: the only way plaintext leaves is an explicit "pass" for a channel that is positively
+// known not to be encrypting.
+
+import { DiscryptError } from "../crypto/errors";
+import { sealMessage } from "../crypto/message";
+import { formatMessageContent, parseMessageContent } from "../crypto/wire";
+import type { ChannelState } from "../store/channels";
+
+export type SendMode =
+    | { mode: "off"; }
+    | { mode: "encrypt"; }
+    | { mode: "blocked"; reason: string; };
+
+export function modeForState(state: ChannelState | undefined): SendMode {
+    switch (state) {
+        case "KEYED":
+        case "VERIFIED":
+            return { mode: "encrypt" };
+        case "KEY_CHANGED":
+            return { mode: "blocked", reason: "Their key changed. Review it before sending." };
+        case "PENDING":
+            return { mode: "blocked", reason: "Waiting for their key. Disable encryption to send in plain text." };
+        case "OFF":
+        case "OFFERED":
+        case undefined:
+            return { mode: "off" };
+        default: {
+            // Unknown state (e.g. from a newer version): do not guess.
+            const _never: never = state;
+            return { mode: "blocked", reason: `Unknown encryption state ${String(_never)}` };
+        }
+    }
+}
+
+export interface SendSession {
+    key: CryptoKey;
+    myUserId: string;
+    myKeyId: string;
+    peerKeyId: string;
+}
+
+export interface SendDeps {
+    /** False if the stores failed to load. */
+    isReady(): boolean;
+    /** True for 1:1 DM channels (the only place encryption can be on). */
+    isDm(channelId: string): boolean;
+    getMode(channelId: string): SendMode;
+    getSession(channelId: string): Promise<SendSession>;
+    fallbackText(): string;
+    limit?: number;
+}
+
+export type Decision =
+    | { action: "pass"; }
+    | { action: "replace"; content: string; }
+    | { action: "cancel"; reason: string; };
+
+const cancel = (reason: string): Decision => ({ action: "cancel", reason });
+
+function failureReason(e: unknown): string {
+    // Only our own length message is safe/useful to show verbatim.
+    if (e instanceof DiscryptError && e.code === "TOO_LONG") {
+        return `${e.message}. Split it or shorten it.`;
+    }
+    return "Encryption failed, so the message was not sent.";
+}
+
+/** Shared gate: returns a final decision, or the mode when we must go on and encrypt. */
+function gate(deps: SendDeps, channelId: string): Decision | "encrypt" {
+    if (!deps.isReady()) {
+        // We cannot tell whether this DM is encrypted, so do not risk plaintext.
+        return deps.isDm(channelId)
+            ? cancel("Discrypt did not load correctly. Reload Discord or disable the plugin.")
+            : { action: "pass" };
+    }
+    const m = deps.getMode(channelId);
+    if (m.mode === "off") return { action: "pass" };
+    if (m.mode === "blocked") return cancel(m.reason);
+    return "encrypt";
+}
+
+async function seal(deps: SendDeps, channelId: string, plaintext: string): Promise<Decision> {
+    const session = await deps.getSession(channelId);
+    const fallbackText = deps.fallbackText();
+    const blob = await sealMessage({
+        key: session.key,
+        plaintext,
+        channelId,
+        senderUserId: session.myUserId,
+        senderKeyId: session.myKeyId,
+        recipientKeyId: session.peerKeyId,
+        fallbackText,
+        limit: deps.limit
+    });
+    return { action: "replace", content: formatMessageContent(fallbackText, blob) };
+}
+
+export interface OutgoingMessage {
+    channelId: string;
+    content: string;
+    hasAttachments: boolean;
+    hasStickers: boolean;
+}
+
+/** Decide what to do with a new outgoing message. Never throws; any failure is a cancel. */
+export async function encryptOutgoing(deps: SendDeps, msg: OutgoingMessage): Promise<Decision> {
+    try {
+        const g = gate(deps, msg.channelId);
+        if (g !== "encrypt") return g;
+
+        // Attachments and stickers are not encrypted in v1, so they must not ride along unencrypted.
+        if (msg.hasAttachments || msg.hasStickers) {
+            return cancel("Attachments and stickers can't be sent encrypted yet. Remove them or disable encryption.");
+        }
+        return await seal(deps, msg.channelId, msg.content);
+    } catch (e) {
+        return cancel(failureReason(e));
+    }
+}
+
+export interface OutgoingEdit {
+    channelId: string;
+    content: string;
+    /** Current content of the message being edited; undefined if it could not be looked up. */
+    originalContent: string | undefined;
+}
+
+/**
+ * Decide what to do with an edit. Editing an encrypted message must stay encrypted; if we cannot
+ * tell what is being edited in an encrypting channel, cancel.
+ */
+export async function encryptEdit(deps: SendDeps, edit: OutgoingEdit): Promise<Decision> {
+    try {
+        if (!deps.isReady()) {
+            return deps.isDm(edit.channelId)
+                ? cancel("Discrypt did not load correctly. Reload Discord or disable the plugin.")
+                : { action: "pass" };
+        }
+        const m = deps.getMode(edit.channelId);
+        const originalWasEncrypted = edit.originalContent !== undefined && parseMessageContent(edit.originalContent) !== null;
+
+        if (m.mode === "blocked") return cancel(m.reason);
+        if (m.mode === "off") {
+            return originalWasEncrypted
+                ? cancel("This message was encrypted. Turn encryption back on to edit it.")
+                : { action: "pass" };
+        }
+        // Encrypting channel.
+        if (edit.originalContent === undefined) {
+            return cancel("Couldn't load the message being edited, so the edit was not sent.");
+        }
+        if (!originalWasEncrypted) {
+            // An old plain-text message in an encrypted chat: leave it as it was.
+            return { action: "pass" };
+        }
+        return await seal(deps, edit.channelId, edit.content);
+    } catch (e) {
+        return cancel(failureReason(e));
+    }
+}

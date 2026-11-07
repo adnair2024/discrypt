@@ -1,0 +1,101 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Ashwin Nair and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
+import { OptionType } from "@utils/types";
+import { SelectedChannelStore, TextInput, useState } from "@webpack/common";
+
+import { DEFAULT_FALLBACK_TEXT } from "./crypto/wire";
+import { notifyKeysChanged } from "./discord/cache";
+import { getDmPeerId } from "./discord/context";
+import { setChannelState } from "./store/channels";
+import { getIdentity } from "./store/identity";
+import { setPeerKey } from "./store/peers";
+
+export const settings = definePluginSettings({
+    fallbackText: {
+        type: OptionType.STRING,
+        description: "Line shown to people without Discrypt, above the hidden ciphertext",
+        default: DEFAULT_FALLBACK_TEXT
+    },
+    showRawCiphertext: {
+        type: OptionType.BOOLEAN,
+        description: "Show the raw ciphertext instead of decrypting (debugging)",
+        default: false
+    },
+    debug: {
+        type: OptionType.BOOLEAN,
+        description: "Debug logging (never logs plaintext or key material)",
+        default: false
+    },
+    devMode: {
+        type: OptionType.BOOLEAN,
+        description: "Developer mode: manually paste a peer's public key (Phase 2 only; replaced by automatic key exchange)",
+        default: false
+    },
+    devPanel: {
+        type: OptionType.COMPONENT,
+        component: () => <DevPanel />
+    }
+});
+
+function DevPanel() {
+    const { devMode } = settings.use(["devMode"]);
+    const [peerKeyInput, setPeerKeyInput] = useState("");
+    const [status, setStatus] = useState("");
+
+    if (!devMode) return null;
+
+    let mine: { keyId: string; publicKey: string; } | undefined;
+    try {
+        mine = getIdentity().current;
+    } catch {
+        // not loaded
+    }
+
+    const currentDm = () => {
+        const channelId = SelectedChannelStore.getChannelId();
+        const peerId = channelId ? getDmPeerId(channelId) : undefined;
+        return channelId && peerId ? { channelId, peerId } : undefined;
+    };
+
+    const enable = async () => {
+        const dm = currentDm();
+        if (!dm) return setStatus("Open a 1:1 DM first, then come back here.");
+        try {
+            const { keyId, changed } = await setPeerKey(dm.peerId, peerKeyInput.trim());
+            await setChannelState(dm.channelId, dm.peerId, "KEYED");
+            notifyKeysChanged();
+            setStatus(`Encrypting in this DM with peer key ${keyId}${changed ? "" : " (unchanged)"}.`);
+        } catch {
+            setStatus("That doesn't look like a valid public key.");
+        }
+    };
+
+    const disable = async () => {
+        const dm = currentDm();
+        if (!dm) return setStatus("Open a 1:1 DM first.");
+        await setChannelState(dm.channelId, dm.peerId, "OFF");
+        notifyKeysChanged();
+        setStatus("Encryption is off in this DM.");
+    };
+
+    return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div>Your key id: <code>{mine?.keyId ?? "not loaded"}</code></div>
+            <div>Your public key (send this to your peer):</div>
+            <code style={{ userSelect: "all", wordBreak: "break-all" }}>{mine?.publicKey ?? ""}</code>
+            <div>Peer's public key (for the DM currently open):</div>
+            <TextInput value={peerKeyInput} onChange={setPeerKeyInput} placeholder="base64url public key" />
+            <div style={{ display: "flex", gap: 8 }}>
+                <Button onClick={enable}>Encrypt current DM</Button>
+                <Button variant="secondary" onClick={disable}>Turn off</Button>
+            </div>
+            {status && <div>{status}</div>}
+        </div>
+    );
+}
