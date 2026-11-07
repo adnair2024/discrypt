@@ -10,7 +10,7 @@ import { showToast } from "@webpack/common";
 
 import { decryptedCache } from "./discord/cache";
 import { clearHandshakeQueues, handleChannelSelect, handleLoadMessages, handleMessageCreate, setHandshakeReady } from "./discord/handshake";
-import { DecryptedAccessory } from "./discord/render";
+import { DecryptedAccessory, VIEW_CLASS } from "./discord/render";
 import { registerSendHooks, setReady, unregisterSendHooks } from "./discord/send";
 import { keyCache } from "./discord/session";
 import { debug, logger } from "./log";
@@ -24,12 +24,22 @@ import { LockButton, LockIcon } from "./ui/LockButton";
 
 const BUTTON_ID = "Discrypt";
 
+// Hides the original content (fallback line + spoiler with the ciphertext) of a message, but ONLY while
+// Discrypt is rendering its own view of that message. If decryption is off, fails to render, or the
+// plugin is stopped, this rule does not match and the original message is shown. Enabled and disabled
+// automatically with the plugin (managedStyle), and needs no patch on Discord's code.
+const HIDE_CIPHERTEXT_CSS = `
+li[id^="chat-messages-"]:has(.${VIEW_CLASS}) div[id^="message-content-"] {
+    display: none;
+}`;
+
 export default definePlugin({
     name: "Discrypt",
     description: "End-to-end encrypted 1:1 DMs. Encrypts on your machine before Discord sees the message and decrypts when you read it.",
     authors: [{ name: "Ashwin Nair", id: 0n }],
     dependencies: ["MessageEventsAPI", "ChatInputButtonAPI", "MessageAccessoriesAPI"],
     settings,
+    managedStyle: HIDE_CIPHERTEXT_CSS,
 
     renderMessageAccessory: props => <DecryptedAccessory message={props.message} />,
 

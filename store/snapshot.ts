@@ -1,0 +1,165 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Ashwin Nair and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// What goes into a backup file, how it is validated on restore, and how it is merged into the
+// current data. Pure (no Vencord imports, no storage access), so it is unit tested.
+
+import { fromBase64Url } from "../crypto/encoding";
+import { computeKeyId, type IdentityKey, importPublicKey, verifyIdentity } from "../crypto/keys";
+import type { IdentityRecord, RetiredIdentityKey } from "./identity";
+import type { PeerKey, PeerRecord, PreviousPeerKey } from "./peers";
+
+export const BACKUP_DATA_KIND = "discrypt-data";
+
+export interface BackupData {
+    kind: typeof BACKUP_DATA_KIND;
+    v: 1;
+    identity: IdentityRecord;
+    peers: Record<string, PeerRecord>;
+}
+
+export function makeBackupData(identity: IdentityRecord, peers: Record<string, PeerRecord>): BackupData {
+    return { kind: BACKUP_DATA_KIND, v: 1, identity, peers };
+}
+
+// ---------------------------------------------------------------- validation
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const bad = (what: string): never => { throw new Error(`Invalid backup: ${what}`); };
+const num = (v: unknown, what: string): number => (typeof v === "number" && Number.isFinite(v) ? v : bad(what));
+const str = (v: unknown, what: string): string => (typeof v === "string" && v.length > 0 ? v : bad(what));
+
+async function checkPublic(publicKey: string, keyId: string, what: string) {
+    try {
+        const raw = fromBase64Url(publicKey);
+        await importPublicKey(raw);
+        if ((await computeKeyId(raw)) !== keyId) bad(`${what} key id does not match its public key`);
+    } catch (e) {
+        if (e instanceof Error && e.message.startsWith("Invalid backup")) throw e;
+        bad(`${what} has an invalid public key`);
+    }
+}
+
+async function checkIdentityKey(v: unknown, what: string): Promise<IdentityKey> {
+    if (!isObj(v)) return bad(what);
+    const jwk = v.privateJwk;
+    if (!isObj(jwk) || jwk.kty !== "OKP" || jwk.crv !== "X25519" || typeof jwk.d !== "string" || typeof jwk.x !== "string") {
+        bad(`${what} private key`);
+    }
+    const key: IdentityKey = {
+        keyId: str(v.keyId, `${what} keyId`),
+        publicKey: str(v.publicKey, `${what} publicKey`),
+        privateJwk: jwk as JsonWebKey,
+        createdAt: num(v.createdAt, `${what} createdAt`)
+    };
+    if (!await verifyIdentity(key)) bad(`${what} is inconsistent`);
+    return key;
+}
+
+async function checkPeerKey(v: unknown, what: string): Promise<PeerKey> {
+    if (!isObj(v)) return bad(what);
+    const key: PeerKey = {
+        keyId: str(v.keyId, `${what} keyId`),
+        publicKey: str(v.publicKey, `${what} publicKey`),
+        firstSeen: num(v.firstSeen, `${what} firstSeen`),
+        verified: typeof v.verified === "boolean" ? v.verified : bad(`${what} verified`)
+    };
+    if (v.verifiedAt !== undefined) key.verifiedAt = num(v.verifiedAt, `${what} verifiedAt`);
+    await checkPublic(key.publicKey, key.keyId, what);
+    return key;
+}
+
+async function checkPreviousKey(v: unknown, what: string): Promise<PreviousPeerKey> {
+    if (!isObj(v)) return bad(what);
+    const key: PreviousPeerKey = {
+        keyId: str(v.keyId, `${what} keyId`),
+        publicKey: str(v.publicKey, `${what} publicKey`),
+        firstSeen: num(v.firstSeen, `${what} firstSeen`),
+        replacedAt: num(v.replacedAt, `${what} replacedAt`)
+    };
+    if (v.wasVerified !== undefined) key.wasVerified = typeof v.wasVerified === "boolean" ? v.wasVerified : bad(`${what} wasVerified`);
+    await checkPublic(key.publicKey, key.keyId, what);
+    return key;
+}
+
+/** Strictly validate decrypted backup contents. Returns clean, re-built objects (unknown fields are dropped). */
+export async function validateBackupData(raw: unknown): Promise<BackupData> {
+    if (!isObj(raw) || raw.kind !== BACKUP_DATA_KIND) return bad("not Discrypt data");
+    if (raw.v !== 1) return bad(`unsupported data version ${String(raw.v)}`);
+
+    const id = raw.identity;
+    if (!isObj(id) || id.v !== 1 || !Array.isArray(id.retired)) return bad("identity");
+    const retired: RetiredIdentityKey[] = [];
+    for (const r of id.retired) {
+        const key = await checkIdentityKey(r, "retired identity");
+        retired.push({ ...key, retiredAt: num((r as Record<string, unknown>).retiredAt, "retiredAt") });
+    }
+    const identity: IdentityRecord = { v: 1, current: await checkIdentityKey(id.current, "identity"), retired };
+
+    if (!isObj(raw.peers)) return bad("peers");
+    const peers: Record<string, PeerRecord> = {};
+    for (const [userId, rec] of Object.entries(raw.peers)) {
+        if (!isObj(rec) || rec.v !== 1 || !Array.isArray(rec.previous)) return bad(`peer ${userId}`);
+        const previous: PreviousPeerKey[] = [];
+        for (const p of rec.previous) previous.push(await checkPreviousKey(p, "previous peer key"));
+        peers[userId] = { v: 1, current: await checkPeerKey(rec.current, "peer key"), previous };
+    }
+    return makeBackupData(identity, peers);
+}
+
+// ---------------------------------------------------------------- merging
+
+/**
+ * Merge a restored identity into the current one. Every key from both sides is kept (as retired
+ * unless it is the new current one) so no history becomes unreadable.
+ * `useImportedAsCurrent` decides which key is active: false keeps the current one (the safe default).
+ */
+export function mergeIdentity(local: IdentityRecord, imported: IdentityRecord, useImportedAsCurrent: boolean, now: number = Date.now()): IdentityRecord {
+    const current = useImportedAsCurrent ? imported.current : local.current;
+    const retired = new Map<string, RetiredIdentityKey>();
+
+    const add = (k: IdentityKey, retiredAt: number | undefined) => {
+        if (k.keyId === current.keyId || retired.has(k.keyId)) return;
+        retired.set(k.keyId, { ...k, retiredAt: retiredAt ?? now });
+    };
+    for (const k of local.retired) add(k, k.retiredAt);
+    for (const k of imported.retired) add(k, k.retiredAt);
+    add(useImportedAsCurrent ? local.current : imported.current, undefined);
+
+    return { v: 1, current, retired: [...retired.values()] };
+}
+
+/**
+ * Merge restored peers into the current ones. Local data wins for each peer's current key; keys
+ * only present in the backup become `previous` so old messages can be read.
+ */
+export function mergePeers(local: Record<string, PeerRecord>, imported: Record<string, PeerRecord>, now: number = Date.now()): Record<string, PeerRecord> {
+    const out: Record<string, PeerRecord> = { ...local };
+    for (const [userId, theirs] of Object.entries(imported)) {
+        const mine = local[userId];
+        if (!mine) {
+            out[userId] = theirs;
+            continue;
+        }
+        const previous = new Map<string, PreviousPeerKey>();
+        const add = (k: PreviousPeerKey) => {
+            if (k.keyId !== mine.current.keyId && !previous.has(k.keyId)) previous.set(k.keyId, k);
+        };
+        for (const k of mine.previous) add(k);
+        for (const k of theirs.previous) add(k);
+        if (theirs.current.keyId !== mine.current.keyId) {
+            add({
+                keyId: theirs.current.keyId,
+                publicKey: theirs.current.publicKey,
+                firstSeen: theirs.current.firstSeen,
+                replacedAt: now,
+                wasVerified: theirs.current.verified
+            });
+        }
+        out[userId] = { v: 1, current: mine.current, previous: [...previous.values()] };
+    }
+    return out;
+}

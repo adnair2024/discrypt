@@ -180,3 +180,63 @@ test("edit: encrypted message cannot be edited to plaintext while encryption is 
     // editing a plain message while off is fine
     assert.equal((await encryptEdit(off, { channelId: CH, content: "plain", originalContent: "plain old" })).action, "pass");
 });
+
+test("plain prefix: sends the rest unencrypted after confirmation, only in an encrypting channel", async () => {
+    const { deps } = await fixture();
+    let asked = 0;
+    const withPlain = { ...deps, plainPrefix: () => "!plain ", confirmPlain: async () => { asked++; return true; } };
+
+    const d = await encryptOutgoing(withPlain, outgoing("!plain hello in the clear"));
+    assert.deepEqual(d, { action: "replace", content: "hello in the clear" });
+    assert.equal(asked, 1);
+
+    // normal messages still get encrypted
+    assert.equal((await encryptOutgoing(withPlain, outgoing("secret"))).action, "replace");
+    const enc = await encryptOutgoing(withPlain, outgoing("secret"));
+    assert.ok(enc.action === "replace" && enc.content.includes("DC1:"));
+    // prefix not at the start is just text and gets encrypted
+    const mid = await encryptOutgoing(withPlain, outgoing("say !plain hi"));
+    assert.ok(mid.action === "replace" && mid.content.includes("DC1:"));
+});
+
+test("plain prefix: declined confirmation, empty body, and missing confirm all cancel (never leak)", async () => {
+    const { deps } = await fixture();
+    const base = { ...deps, plainPrefix: () => "!plain " };
+    assertCancel(await encryptOutgoing({ ...base, confirmPlain: async () => false }, outgoing("!plain secret")));
+    assertCancel(await encryptOutgoing({ ...base, confirmPlain: async () => true }, outgoing("!plain    ")));
+    assertCancel(await encryptOutgoing(base, outgoing("!plain secret"))); // no confirm hook
+    assertCancel(await encryptOutgoing({ ...base, confirmPlain: async () => { throw new Error("ui"); } }, outgoing("!plain secret")));
+});
+
+test("plain prefix: disabled when empty, and never bypasses a blocked channel", async () => {
+    const { deps } = await fixture();
+    const sealed = await encryptOutgoing({ ...deps, plainPrefix: () => "", confirmPlain: async () => true }, outgoing("!plain x"));
+    assert.ok(sealed.action === "replace" && sealed.content.includes("DC1:"), "empty prefix must not match everything");
+
+    const blocked = { ...deps, getMode: () => modeForState("KEY_CHANGED"), plainPrefix: () => "!plain ", confirmPlain: async () => true };
+    assertCancel(await encryptOutgoing(blocked, outgoing("!plain x")));
+});
+
+test("plain prefix: attachments with a plain message are allowed (explicit choice)", async () => {
+    const { deps } = await fixture();
+    const withPlain = { ...deps, plainPrefix: () => "!plain ", confirmPlain: async () => true };
+    assert.deepEqual(
+        await encryptOutgoing(withPlain, outgoing("!plain look", { hasAttachments: true })),
+        { action: "replace", content: "look" }
+    );
+});
+
+test("message limit: a 4000 limit allows what 2000 rejects", async () => {
+    const { deps } = await fixture();
+    const big = "x".repeat(maxPlaintextBytes(DEFAULT_FALLBACK_TEXT) + 500);
+    assertCancel(await encryptOutgoing({ ...deps, messageLimit: () => 2000 }, outgoing(big)));
+    assert.equal((await encryptOutgoing({ ...deps, messageLimit: () => 4000 }, outgoing(big))).action, "replace");
+});
+
+test("edits ignore the plain prefix: an encrypted message stays encrypted", async () => {
+    const { deps } = await fixture();
+    const withPlain = { ...deps, plainPrefix: () => "!plain ", confirmPlain: async () => true };
+    const original = await encryptedSample(withPlain);
+    const d = await encryptEdit(withPlain, { channelId: CH, content: "!plain now plaintext", originalContent: original });
+    assert.ok(d.action === "replace" && d.content.includes("DC1:") && !d.content.includes("now plaintext"));
+});

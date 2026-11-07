@@ -8,12 +8,14 @@ import { sendMessage } from "@utils/discord";
 
 import { fromBase64Url } from "../crypto/encoding";
 import { encodeAnnouncement, formatAnnouncementContent } from "../crypto/wire";
-import { getChannelRecord, setChannelState } from "../store/channels";
-import { getIdentity } from "../store/identity";
-import { getPeer, setPeerVerified } from "../store/peers";
+import { getChannelRecord, listChannels, setChannelState } from "../store/channels";
+import { getIdentity, replaceIdentity, resetIdentity } from "../store/identity";
+import { getAllPeers, getPeer, removePeer, replacePeers, setPeerVerified } from "../store/peers";
+import { type BackupData, mergeIdentity, mergePeers } from "../store/snapshot";
 import { notifyKeysChanged } from "./cache";
 import { getDmPeerId } from "./context";
 import { canVerify, stateOnAccept, stateOnEnable, stateOnRemoveVerification, stateOnVerify } from "./handshakeCore";
+import { keyCache } from "./session";
 
 // Everything in this file runs ONLY in response to an explicit user action (a click, or the opt-in
 // autoReplyHandshake setting). Incoming announcements never send anything on their own.
@@ -108,4 +110,47 @@ export async function acceptKeyChangeAndVerify(channelId: string): Promise<void>
     if (!peer) throw new Error("No key to verify");
     await acknowledgeKeyChange(channelId);
     await confirmVerified(channelId, peer.current.keyId);
+}
+
+/** Turn encryption off in every chat that was using it. Their keys are kept; the user re-enables each chat. */
+async function switchOffActiveChannels(only?: (peerUserId: string) => boolean) {
+    for (const [channelId, rec] of listChannels()) {
+        if (rec.state === "OFF" || rec.state === "OFFERED") continue;
+        if (only && !only(rec.peerUserId)) continue;
+        await setChannelState(channelId, rec.peerUserId, "OFF");
+    }
+}
+
+/**
+ * Reset identity: a new key becomes current and the old one is retired (kept, so old messages stay
+ * readable). Encryption is switched off in active chats because contacts do not have the new key
+ * yet; the user re-enables each chat, which posts the new key (an explicit action).
+ */
+export async function resetMyIdentity(): Promise<void> {
+    await resetIdentity();
+    keyCache.clear();
+    await switchOffActiveChannels();
+    notifyKeysChanged();
+}
+
+/** Forget a peer. Their old messages show "key unavailable" until their key is received again. */
+export async function forgetPeer(userId: string): Promise<void> {
+    await removePeer(userId);
+    keyCache.clear();
+    await switchOffActiveChannels(id => id === userId);
+    notifyKeysChanged();
+}
+
+/**
+ * Apply a validated backup. `useImportedAsCurrent` is only true after the user explicitly agreed to
+ * replace their current identity; otherwise the current key stays and the backup only restores history.
+ */
+export async function applyBackup(data: BackupData, useImportedAsCurrent: boolean): Promise<void> {
+    const identity = mergeIdentity(getIdentity(), data.identity, useImportedAsCurrent);
+    const peers = mergePeers(getAllPeers(), data.peers);
+    await replaceIdentity(identity);
+    await replacePeers(peers);
+    keyCache.clear();
+    if (useImportedAsCurrent) await switchOffActiveChannels();
+    notifyKeysChanged();
 }

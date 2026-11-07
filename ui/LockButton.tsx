@@ -6,12 +6,13 @@
 
 import { ChatBarButton, type ChatBarButtonFactory } from "@api/ChatButtons";
 import type { IconComponent } from "@utils/types";
-import { ContextMenuApi, Menu, showToast, useEffect, UserStore, useState } from "@webpack/common";
+import { ContextMenuApi, Menu, useEffect, UserStore, useState } from "@webpack/common";
 
 import { disableEncryption, enableEncryption, resendKey } from "../discord/actions";
 import { onKeysChanged } from "../discord/cache";
 import { getDmPeerId } from "../discord/context";
 import { type ChannelState,getChannelRecord } from "../store/channels";
+import { reportError } from "./errors";
 import { openKeyChangedReview } from "./KeyChangedModal";
 import { openOfferDialog } from "./OfferDialog";
 import { openVerifyModal } from "./VerifyModal";
@@ -72,11 +73,6 @@ export const LockIcon: IconComponent = ({ state = "OFF", className, width = 20, 
         </svg>
     );
 };
-
-function reportError(e: unknown) {
-    const message = e instanceof Error ? e.message : "Something went wrong";
-    showToast({ text: `Discrypt: ${message}`, variant: "critical" });
-}
 
 function openMenu(e: React.MouseEvent, items: Array<{ id: string; label: string; action: () => void; danger?: boolean; }>) {
     ContextMenuApi.openContextMenu(e, () => (

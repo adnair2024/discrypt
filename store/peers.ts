@@ -112,6 +112,25 @@ export function hadVerifiedKey(userId: string): boolean {
     return !!peers[userId]?.previous.some(k => k.wasVerified);
 }
 
+export function getAllPeers(): Record<string, PeerRecord> {
+    return peers;
+}
+
+/** Replace all peers (used by backup restore after merging). */
+export async function replacePeers(next: Record<string, PeerRecord>): Promise<void> {
+    await dbSet("peers", next);
+    peers = next;
+}
+
+/** Forget a peer entirely. Their old messages become unreadable until their key is received again. */
+export async function removePeer(userId: string): Promise<void> {
+    if (!peers[userId]) return;
+    const { [userId]: _gone, ...rest } = peers;
+    void _gone;
+    await dbSet("peers", rest);
+    peers = rest;
+}
+
 export function clearPeersCache(): void {
     peers = {};
 }

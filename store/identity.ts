@@ -60,6 +60,12 @@ export async function resetIdentity(now: number = Date.now()): Promise<void> {
     record = next;
 }
 
+/** Replace the whole record (used by backup restore after merging). */
+export async function replaceIdentity(next: IdentityRecord): Promise<void> {
+    await dbSet("identity", next);
+    record = next;
+}
+
 export function clearIdentityCache(): void {
     record = undefined;
 }

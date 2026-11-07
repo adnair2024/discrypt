@@ -52,6 +52,10 @@ export async function setChannelState(
     channels = next;
 }
 
+export function listChannels(): Array<[string, ChannelRecord]> {
+    return Object.entries(channels);
+}
+
 export function clearChannelsCache(): void {
     channels = {};
 }

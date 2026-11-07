@@ -8,7 +8,8 @@ import {
     addMessagePreEditListener, addMessagePreSendListener, type MessageEditListener, type MessageSendListener,
     removeMessagePreEditListener, removeMessagePreSendListener
 } from "@api/MessageEvents";
-import { MessageStore, showToast } from "@webpack/common";
+import { confirmAction } from "@utils/discord";
+import { MessageStore, showToast, UserStore } from "@webpack/common";
 
 import { settings } from "../settings";
 import { getChannelRecord } from "../store/channels";
@@ -25,7 +26,21 @@ const deps: SendDeps = {
     isDm: isDmChannel,
     getMode: channelId => modeForState(getChannelRecord(channelId)?.state),
     getSession: getSendSession,
-    fallbackText: () => settings.store.fallbackText
+    fallbackText: () => settings.store.fallbackText,
+    // Nitro (premiumType 2) allows 4000 characters, everyone else 2000.
+    messageLimit: () => (UserStore.getCurrentUser()?.premiumType === 2 ? 4000 : 2000),
+    plainPrefix: () => settings.store.plainPrefix,
+    confirmPlain: async () => {
+        if (settings.store.plainConfirmed) return true;
+        const ok = await confirmAction({
+            title: "Send this message without encryption?",
+            subtitle: "Messages that start with the plain-text prefix skip encryption, so Discord and anyone in this chat can read them. You will only be asked this once.",
+            confirmText: "Send unencrypted",
+            cancelText: "Cancel"
+        });
+        if (ok) settings.store.plainConfirmed = true;
+        return ok;
+    }
 };
 
 function toast(reason: string) {

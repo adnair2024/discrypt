@@ -9,6 +9,7 @@ import { Modal, openModal } from "@webpack/common";
 
 import { confirmVerified, removeVerification } from "../discord/actions";
 import { getMyUserId } from "../discord/context";
+import { canVerify } from "../discord/handshakeCore";
 import { getChannelRecord } from "../store/channels";
 import { getIdentity } from "../store/identity";
 import { getPeer } from "../store/peers";
@@ -40,7 +41,8 @@ function VerifyModal({ channelId, peerId, peerName, onError, ...modal }: Props) 
     // The key id we are SHOWING. If their key changes while this is open, verifying fails instead of
     // marking a key the user never compared.
     const shownKeyId = peer.keyId;
-    const verified = peer.verified && state === "VERIFIED";
+    const { verified } = peer;
+    const canAct = canVerify(state);
 
     return (
         <Modal
@@ -48,7 +50,9 @@ function VerifyModal({ channelId, peerId, peerName, onError, ...modal }: Props) 
             size="md"
             title={verified ? `Verified with ${peerName}` : `Verify ${peerName}`}
             subtitle="Safety number"
-            actions={verified
+            actions={!canAct && !verified
+                ? [{ text: "Close", variant: "secondary", onClick: modal.onClose }]
+                : verified
                 ? [
                     {
                         text: "Remove verification", variant: "critical-primary",
@@ -68,6 +72,8 @@ function VerifyModal({ channelId, peerId, peerName, onError, ...modal }: Props) 
                 <Paragraph>
                     {verified
                         ? `You confirmed this number with ${peerName}. If their key ever changes you'll be warned.`
+                        : !canAct
+                        ? `Turn encryption on in your DM with ${peerName} to verify this number. You can still compare it now.`
                         : `To be sure nobody is in the middle, compare this number with the one ${peerName} sees. ` +
                         "Do it somewhere other than this chat: a voice call or in person. If every part is identical, they match."}
                 </Paragraph>

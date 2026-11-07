@@ -19,6 +19,9 @@ import { decryptContent,type DecryptOutcome } from "./decrypt";
 //
 // Message objects in Flux stores are never mutated; plaintext lives only in an in-memory LRU cache.
 
+/** Marks Discrypt's own view of a message; the stylesheet in index.tsx hides the ciphertext next to it. */
+export const VIEW_CLASS = "vc-discrypt-view";
+
 const muted = { color: "var(--text-muted)", fontSize: "0.875rem" } as const;
 
 function Badge({ verified }: { verified: boolean; }) {
@@ -78,8 +81,8 @@ export function DecryptedAccessory({ message }: { message: Message; }) {
     }, [message.id, content, edited, epoch, isOurs]);
 
     if (!isOurs || outcome === null) return null;
-    if (outcome === undefined) return <div style={muted}>🔒 Decrypting…</div>;
-    if (!outcome.ok) return <div style={muted}>{outcome.label}</div>;
+    if (outcome === undefined) return <div className={VIEW_CLASS} style={muted}>🔒 Decrypting…</div>;
+    if (!outcome.ok) return <div className={VIEW_CLASS} style={muted}>{outcome.label}</div>;
 
     let body: unknown = outcome.text;
     try {
@@ -88,9 +91,10 @@ export function DecryptedAccessory({ message }: { message: Message; }) {
         // fall back to plain text if the parser fails
     }
     return (
-        <div>
+        <div className={VIEW_CLASS}>
             {showBadges && <Badge verified={outcome.verified} />}
             {body as React.ReactNode}
+            {edited && <span style={{ ...muted, fontSize: "0.625rem", marginLeft: 4 }}>(edited)</span>}
         </div>
     );
 }

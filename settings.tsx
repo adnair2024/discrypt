@@ -15,12 +15,25 @@ import { getDmPeerId } from "./discord/context";
 import { setChannelState } from "./store/channels";
 import { getIdentity } from "./store/identity";
 import { setPeerKey } from "./store/peers";
+import { IdentitySettings } from "./ui/IdentitySettings";
+import { PeersSettings } from "./ui/PeersSettings";
 
 export const settings = definePluginSettings({
     fallbackText: {
         type: OptionType.STRING,
         description: "Line shown to people without Discrypt, above the hidden ciphertext",
         default: DEFAULT_FALLBACK_TEXT
+    },
+    plainPrefix: {
+        type: OptionType.STRING,
+        description: "Start a message with this to send it WITHOUT encryption (asks once). Leave empty to disable. Keep the trailing space.",
+        default: "!plain "
+    },
+    plainConfirmed: {
+        type: OptionType.BOOLEAN,
+        description: "Whether the plain-text prefix warning was already confirmed",
+        default: false,
+        hidden: true
     },
     autoReplyHandshake: {
         type: OptionType.BOOLEAN,
@@ -49,6 +62,14 @@ export const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "Debug logging (never logs plaintext or key material)",
         default: false
+    },
+    identitySection: {
+        type: OptionType.COMPONENT,
+        component: () => <IdentitySettings />
+    },
+    peersSection: {
+        type: OptionType.COMPONENT,
+        component: () => <PeersSettings />
     },
     devMode: {
         type: OptionType.BOOLEAN,

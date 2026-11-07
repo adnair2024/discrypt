@@ -29,6 +29,13 @@ export async function computeKeyId(rawPublicKey: Uint8Array): Promise<string> {
     return toBase64Url(digest.subarray(0, KEY_ID_LENGTH));
 }
 
+/** Full SHA-256 of the raw public key as 8 groups of 8 hex digits, for display in settings. */
+export async function computeFingerprint(rawPublicKey: Uint8Array): Promise<string> {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", rawPublicKey as Bytes));
+    const hex = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+    return hex.match(/.{8}/g)!.join(" ");
+}
+
 export async function generateIdentity(now: number = Date.now()): Promise<IdentityKey> {
     const pair = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]) as CryptoKeyPair;
     const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));

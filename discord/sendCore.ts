@@ -55,7 +55,12 @@ export interface SendDeps {
     getMode(channelId: string): SendMode;
     getSession(channelId: string): Promise<SendSession>;
     fallbackText(): string;
-    limit?: number;
+    /** Max message length in characters (2000, or 4000 with Nitro). Defaults to 2000. */
+    messageLimit?(): number;
+    /** Escape prefix that sends a message unencrypted (e.g. "!plain "). Empty or absent disables it. */
+    plainPrefix?(): string;
+    /** Asked before the first unencrypted send. Resolves false to cancel the send. */
+    confirmPlain?(): Promise<boolean>;
 }
 
 export type Decision =
@@ -98,7 +103,7 @@ async function seal(deps: SendDeps, channelId: string, plaintext: string): Promi
         senderKeyId: session.myKeyId,
         recipientKeyId: session.peerKeyId,
         fallbackText,
-        limit: deps.limit
+        limit: deps.messageLimit?.()
     });
     return { action: "replace", content: formatMessageContent(fallbackText, blob) };
 }
@@ -115,6 +120,19 @@ export async function encryptOutgoing(deps: SendDeps, msg: OutgoingMessage): Pro
     try {
         const g = gate(deps, msg.channelId);
         if (g !== "encrypt") return g;
+
+        // Explicit escape hatch: the user typed the plain prefix, so this one message goes out unencrypted.
+        const prefix = deps.plainPrefix?.() ?? "";
+        if (prefix && msg.content.startsWith(prefix)) {
+            const rest = msg.content.slice(prefix.length);
+            if (rest.trim() === "" && !msg.hasAttachments && !msg.hasStickers) {
+                return cancel("Nothing to send after the plain-text prefix.");
+            }
+            if (!deps.confirmPlain || !await deps.confirmPlain()) {
+                return cancel("Not sent. Remove the prefix to send it encrypted.");
+            }
+            return { action: "replace", content: rest };
+        }
 
         // Attachments and stickers are not encrypted in v1, so they must not ride along unencrypted.
         if (msg.hasAttachments || msg.hasStickers) {
