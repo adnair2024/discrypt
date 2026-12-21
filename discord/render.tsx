@@ -14,9 +14,10 @@ import { VIEW_CLASS } from "./constants";
 import { getDmPeerId, getMyUserId } from "./context";
 import { decryptContent,type DecryptOutcome } from "./decrypt";
 
-// Phase 2 renders decrypted text through the message accessory API: it appears under the message and
-// needs no patch, so it cannot break on a Discord update. The raw ciphertext spoiler stays visible
-// above it for now. Hiding it needs a targeted patch on the message content renderer (later phase).
+// Decrypted text is rendered through the message accessory API: it appears under the message and
+// needs no patch, so it cannot break on a Discord update. The original content (fallback line and
+// ciphertext spoiler) is hidden by style.css only while this view is on screen, so if rendering fails
+// the original message shows again.
 //
 // Message objects in Flux stores are never mutated; plaintext lives only in an in-memory LRU cache.
 

@@ -34,7 +34,7 @@ let accessoryCheck: ReturnType<typeof setTimeout> | undefined;
 
 export default definePlugin({
     name: "Discrypt",
-    description: "End-to-end encrypted 1:1 DMs. Encrypts on your machine before Discord sees the message and decrypts when you read it.",
+    description: "End-to-end encrypted 1:1 DMs, and server channels with a shared secret. Encrypts on your machine before Discord sees the message and decrypts when you read it.",
     authors: [{ name: "Ashwin Nair", id: 0n }],
     dependencies: ["MessageEventsAPI", "ChatInputButtonAPI", "MessageAccessoriesAPI"],
     settings,
