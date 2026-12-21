@@ -220,6 +220,9 @@ Run the tests from this repo, using the `tsx` already installed in your Vencord 
 ../Vencord/node_modules/.bin/tsx --test tests/*.test.ts
 ```
 
+Without a Vencord checkout, `npx --yes tsx@4 --test tests/*.test.ts` does the same. CI runs that on Node 22 and 24
+for every push to `main` and every pull request.
+
 - `crypto/` is plain TypeScript with no Discord imports. `store/` is typed storage behind a swappable backend.
   `discord/` is the Vencord integration, with the send and handshake logic kept in pure modules that are unit tested.
   `ui/` holds the lock button, dialogs and settings sections.

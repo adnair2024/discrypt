@@ -1,0 +1,25 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # The tests only use the pure modules (crypto/, store/, sendCore, handshakeCore), so they run
+      # without a Vencord checkout. tsx is fetched on the fly; the repo stays free of a package.json.
+      - name: test
+        run: npx --yes tsx@4 --test tests/*.test.ts
