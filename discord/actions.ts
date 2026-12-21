@@ -114,10 +114,13 @@ export async function acceptKeyChangeAndVerify(channelId: string): Promise<void>
     await confirmVerified(channelId, peer.current.keyId);
 }
 
-/** Turn encryption off in every chat that was using it. Their keys are kept; the user re-enables each chat. */
-async function switchOffActiveChannels(only?: (peerUserId: string) => boolean) {
+/**
+ * Turn encryption off in every chat that was using it. Their keys are kept; the user re-enables each chat.
+ * Pending offers are left alone unless `includeOffers` is set (an offer is useless once its key is gone).
+ */
+async function switchOffActiveChannels(only?: (peerUserId: string) => boolean, includeOffers = false) {
     for (const [channelId, rec] of listChannels()) {
-        if (rec.state === "OFF" || rec.state === "OFFERED") continue;
+        if (rec.state === "OFF" || (rec.state === "OFFERED" && !includeOffers)) continue;
         if (only && !only(rec.peerUserId)) continue;
         await setChannelState(channelId, rec.peerUserId, "OFF");
     }
@@ -135,11 +138,14 @@ export async function resetMyIdentity(): Promise<void> {
     notifyKeysChanged();
 }
 
-/** Forget a peer. Their old messages show "key unavailable" until their key is received again. */
+/**
+ * Forget a peer. Their old messages show "key unavailable" until their key is received again. A pending
+ * offer from them is cleared too, since accepting it would fail without their key.
+ */
 export async function forgetPeer(userId: string): Promise<void> {
     await removePeer(userId);
     keyCache.clear();
-    await switchOffActiveChannels(id => id === userId);
+    await switchOffActiveChannels(id => id === userId, true);
     notifyKeysChanged();
 }
 
