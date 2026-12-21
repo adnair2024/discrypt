@@ -8,14 +8,15 @@ import type { IconComponent } from "@utils/types";
 
 import type { ChannelState } from "../store/channels";
 
-// Colours come from Discord's own CSS variables so themes keep working.
+// Colours come from Discord's own CSS variables so themes keep working. Discord renames these now and
+// then, so each has a fallback (its default dark-theme value) and the lock never loses its colour.
 export const COLORS: Record<ChannelState, string> = {
-    OFF: "var(--interactive-normal)",
-    PENDING: "var(--interactive-normal)",
-    OFFERED: "var(--text-link)",
-    KEYED: "var(--status-warning)",
-    VERIFIED: "var(--status-positive)",
-    KEY_CHANGED: "var(--status-danger)"
+    OFF: "var(--interactive-normal, #b5bac1)",
+    PENDING: "var(--interactive-normal, #b5bac1)",
+    OFFERED: "var(--text-link, #00a8fc)",
+    KEYED: "var(--status-warning, #f0b232)",
+    VERIFIED: "var(--status-positive, #23a55a)",
+    KEY_CHANGED: "var(--status-danger, #f23f43)"
 };
 
 interface LockIconProps {

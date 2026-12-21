@@ -69,7 +69,7 @@ function ExportModal({ onError, ...modal }: DialogProps) {
                 <TextInput type="password" value={pass} onChange={setPass} placeholder={`Passphrase (at least ${MIN_PASSPHRASE_LENGTH} characters)`} />
                 {pass && <span style={muted}>Strength: {strength.label}</span>}
                 <TextInput type="password" value={again} onChange={setAgain} placeholder="Repeat passphrase" />
-                {again && pass !== again && <span style={{ color: "var(--status-danger)", fontSize: "0.85rem" }}>The passphrases don't match</span>}
+                {again && pass !== again && <span style={{ color: "var(--status-danger, #f23f43)", fontSize: "0.85rem" }}>The passphrases don't match</span>}
             </div>
         </Modal>
     );

@@ -32,7 +32,7 @@ const body = (green: boolean) => ({ color: green ? GREEN : TEXT_COLOR, fontSize:
 
 function Badge({ verified, shared }: { verified: boolean; shared?: boolean; }) {
     // Shared channel secrets have no per-person verification, so they get their own colour and wording.
-    const color = shared ? "var(--text-link, #00a8fc)" : verified ? "var(--status-positive)" : "var(--status-warning)";
+    const color = shared ? "var(--text-link, #00a8fc)" : verified ? "var(--status-positive, #23a55a)" : "var(--status-warning, #f0b232)";
     const label = shared ? "shared channel secret" : verified ? "verified" : "unverified";
     return (
         <span

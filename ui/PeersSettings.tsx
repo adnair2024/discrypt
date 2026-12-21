@@ -50,7 +50,7 @@ export function PeersSettings() {
                         <div>{nameOf(userId)}</div>
                         <div style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
                             Key {rec.current.keyId} ·{" "}
-                            <span style={{ color: rec.current.verified ? "var(--status-positive)" : "var(--status-warning)" }}>
+                            <span style={{ color: rec.current.verified ? "var(--status-positive, #23a55a)" : "var(--status-warning, #f0b232)" }}>
                                 {rec.current.verified ? "verified" : "not verified"}
                             </span>
                             {rec.previous.length > 0 && ` · ${rec.previous.length} earlier key${rec.previous.length === 1 ? "" : "s"}`}
