@@ -14,9 +14,10 @@ import { VIEW_CLASS } from "./constants";
 import { getDmPeerId, getMyUserId } from "./context";
 import { decryptContent,type DecryptOutcome } from "./decrypt";
 
-// Phase 2 renders decrypted text through the message accessory API: it appears under the message and
-// needs no patch, so it cannot break on a Discord update. The raw ciphertext spoiler stays visible
-// above it for now. Hiding it needs a targeted patch on the message content renderer (later phase).
+// Decrypted text is rendered through the message accessory API: it appears under the message and
+// needs no patch, so it cannot break on a Discord update. The original content (fallback line and
+// ciphertext spoiler) is hidden by style.css only while this view is on screen, so if rendering fails
+// the original message shows again.
 //
 // Message objects in Flux stores are never mutated; plaintext lives only in an in-memory LRU cache.
 
@@ -32,7 +33,7 @@ const body = (green: boolean) => ({ color: green ? GREEN : TEXT_COLOR, fontSize:
 
 function Badge({ verified, shared }: { verified: boolean; shared?: boolean; }) {
     // Shared channel secrets have no per-person verification, so they get their own colour and wording.
-    const color = shared ? "var(--text-link, #00a8fc)" : verified ? "var(--status-positive)" : "var(--status-warning)";
+    const color = shared ? "var(--text-link, #00a8fc)" : verified ? "var(--status-positive, #23a55a)" : "var(--status-warning, #f0b232)";
     const label = shared ? "shared channel secret" : verified ? "verified" : "unverified";
     return (
         <span

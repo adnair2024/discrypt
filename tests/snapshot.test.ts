@@ -183,6 +183,10 @@ test("validate: tampered channel secrets are rejected", async () => {
     dangling.channelSecrets.c1.current = "someOtherId";
     await assert.rejects(validateBackupData(dangling), /not among/);
 
+    const noKeys = clone();
+    noKeys.channelSecrets.c1.keys = [];
+    await assert.rejects(validateBackupData(noKeys), /has no secrets/);
+
     const badFlag = clone();
     badFlag.channelSecrets.c1.enabled = "yes";
     await assert.rejects(validateBackupData(badFlag));

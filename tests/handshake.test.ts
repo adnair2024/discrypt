@@ -11,7 +11,7 @@ import { fromBase64Url } from "../crypto/encoding";
 import { generateIdentity } from "../crypto/keys";
 import { encodeAnnouncement, formatAnnouncementContent, formatMessageContent } from "../crypto/wire";
 import {
-    type AnnouncementInput, findNewestAnnouncement, onPeerAnnouncement, parseAnnouncement,
+    type AnnouncementInput, findNewestAnnouncement, offerReplacesVerifiedKey, onPeerAnnouncement, parseAnnouncement,
 type ParsedAnnouncement, type ScannedMessage, stateOnAccept, stateOnEnable
 } from "../discord/handshakeCore";
 import type { ChannelState } from "../store/channels";
@@ -202,4 +202,16 @@ test("scenario: full lifecycle driven by announcements and user actions", async 
     assert.equal(see("B2", 20), false); // old announcement is not re-offered
     assert.equal(see("B2", 30), true); // a fresh one is
     assert.equal(state, "OFFERED");
+});
+
+test("offerReplacesVerifiedKey: warns only when an earlier verified key was replaced by an unverified one", () => {
+    assert.equal(offerReplacesVerifiedKey(undefined), false);
+    // First contact: nothing was verified before.
+    assert.equal(offerReplacesVerifiedKey({ current: { verified: false }, previous: [] }), false);
+    // They reset Discrypt after being verified: the new key is unverified, the old one was verified.
+    assert.equal(offerReplacesVerifiedKey({ current: { verified: false }, previous: [{ wasVerified: true }] }), true);
+    // Encryption was switched off and they offer the SAME verified key again: no warning.
+    assert.equal(offerReplacesVerifiedKey({ current: { verified: true }, previous: [{ wasVerified: true }] }), false);
+    // Earlier keys were never verified.
+    assert.equal(offerReplacesVerifiedKey({ current: { verified: false }, previous: [{ wasVerified: false }, {}] }), false);
 });

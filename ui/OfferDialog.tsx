@@ -7,7 +7,8 @@
 import { confirmAction } from "@utils/discord";
 
 import { acceptOffer, declineOffer } from "../discord/actions";
-import { hadVerifiedKey } from "../store/peers";
+import { offerReplacesVerifiedKey } from "../discord/handshakeCore";
+import { getPeer } from "../store/peers";
 
 /**
  * "<peer> wants to encrypt — enable?" Accepting sends our key to them (an explicit user action).
@@ -15,7 +16,7 @@ import { hadVerifiedKey } from "../store/peers";
  */
 export function openOfferDialog(channelId: string, peerId: string, peerName: string, onError: (e: unknown) => void) {
     // A different key than one the user verified before: say so, this is the case an interceptor would use.
-    const warning = hadVerifiedKey(peerId)
+    const warning = offerReplacesVerifiedKey(getPeer(peerId))
         ? `⚠️ This is a different key from the one you verified with ${peerName} earlier. Only continue if they told you they reset Discrypt. `
         : "";
     return confirmAction({

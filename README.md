@@ -77,14 +77,14 @@ Then press Ctrl+R in Vesktop.
 
 1. Open the DM. There is a lock icon in the chat bar, next to the emoji and gift buttons. Click the grey open lock.
    Discrypt posts a short key-exchange message in the chat. It only does this when you click.
-2. Your friend sees a notification and a blue lock with a dot. They click it and choose Enable encryption.
+2. Your friend sees a notification and a blue lock with a red dot. They click it and choose Enable encryption.
 3. Both locks turn yellow, meaning encrypted but not yet verified. Everything you type is now encrypted.
 
 | Lock | Meaning |
 |---|---|
 | Grey, open | Encryption is off |
-| Grey, closed, with dots | Waiting for your friend's key. Normal sending is paused until they answer |
-| Blue with a dot | Your friend offered to encrypt. Click to accept or decline |
+| Grey, open, with dots | Waiting for your friend's key. Normal sending is paused until they answer |
+| Blue with a red dot | Your friend offered to encrypt. Click to accept or decline |
 | Yellow | Encrypted, not verified |
 | Green | Encrypted and verified |
 | Red with `!` | Their key changed. Sending is paused until you review it |
@@ -219,6 +219,9 @@ Run the tests from this repo, using the `tsx` already installed in your Vencord 
 ```sh
 ../Vencord/node_modules/.bin/tsx --test tests/*.test.ts
 ```
+
+Without a Vencord checkout, `npx --yes tsx@4 --test tests/*.test.ts` does the same. CI runs that on Node 22 and 24
+for every push to `main` and every pull request.
 
 - `crypto/` is plain TypeScript with no Discord imports. `store/` is typed storage behind a swappable backend.
   `discord/` is the Vencord integration, with the send and handshake logic kept in pure modules that are unit tested.

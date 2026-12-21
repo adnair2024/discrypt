@@ -79,7 +79,7 @@ function SecretModal({ channelId, channelName, changing, onError, ...modal }: Pr
                         <>
                             <Paragraph>Enter the secret you were given. Capitals and dashes don't matter for generated secrets.</Paragraph>
                             <TextInput type="password" value={typed} onChange={setTyped} placeholder="Channel secret" />
-                            {typed && !check.ok && <span style={{ color: "var(--status-danger)", fontSize: "0.85rem" }}>{check.reason}</span>}
+                            {typed && !check.ok && <span style={{ color: "var(--status-danger, #f23f43)", fontSize: "0.85rem" }}>{check.reason}</span>}
                         </>
                     )}
 

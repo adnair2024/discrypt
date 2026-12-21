@@ -120,8 +120,11 @@ async function checkChannelSecrets(raw: unknown): Promise<Record<string, Channel
         if (!isObj(rec) || rec.v !== 1 || typeof rec.enabled !== "boolean" || !Array.isArray(rec.keys)) return bad(`channel ${channelId}`);
         const keys: ChannelSecretKey[] = [];
         for (const k of rec.keys) keys.push(await checkChannelSecretKey(k));
+        // Discrypt never stores a channel record without a secret. One with none (and encryption on)
+        // would only block sending in that channel after a restore.
+        if (keys.length === 0) return bad(`channel ${channelId} has no secrets`);
         const current = str(rec.current, "channel current secret");
-        if (keys.length > 0 && !keys.some(k => k.keyId === current)) return bad("current secret is not among the channel's secrets");
+        if (!keys.some(k => k.keyId === current)) return bad("current secret is not among the channel's secrets");
         out[channelId] = { v: 1, enabled: rec.enabled, current, keys, updatedAt: num(rec.updatedAt, "channel updatedAt") };
     }
     return out;

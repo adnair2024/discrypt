@@ -28,9 +28,13 @@ import { LockIcon } from "./ui/LockIcon";
 
 const BUTTON_ID = "Discrypt";
 
+// Pending check that the message accessory was registered. Cleared on stop so turning the plugin off
+// right after turning it on does not raise a false "could not register" toast.
+let accessoryCheck: ReturnType<typeof setTimeout> | undefined;
+
 export default definePlugin({
     name: "Discrypt",
-    description: "End-to-end encrypted 1:1 DMs. Encrypts on your machine before Discord sees the message and decrypts when you read it.",
+    description: "End-to-end encrypted 1:1 DMs, and server channels with a shared secret. Encrypts on your machine before Discord sees the message and decrypts when you read it.",
     authors: [{ name: "Ashwin Nair", id: 0n }],
     dependencies: ["MessageEventsAPI", "ChatInputButtonAPI", "MessageAccessoriesAPI"],
     settings,
@@ -54,7 +58,9 @@ export default definePlugin({
         registerSendHooks();
         // Registrations after ours in Vencord's startPlugin (the message accessory) fail silently if anything
         // before them throws, so verify them once startPlugin has finished.
-        setTimeout(() => {
+        clearTimeout(accessoryCheck);
+        accessoryCheck = setTimeout(() => {
+            accessoryCheck = undefined;
             if (accessories.has("Discrypt")) return;
             logger.error("Message accessory was not registered, decrypted messages will not show");
             showToast({ text: "Discrypt could not register message rendering. Decrypted text will not show; see the console.", variant: "critical" });
@@ -73,6 +79,8 @@ export default definePlugin({
     },
 
     stop() {
+        clearTimeout(accessoryCheck);
+        accessoryCheck = undefined;
         unregisterSendHooks();
         removeChatBarButton(BUTTON_ID);
         setReady(false);
