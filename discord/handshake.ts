@@ -6,6 +6,7 @@
 
 import { MessageStore, showToast, UserStore } from "@webpack/common";
 
+import { ANNOUNCEMENT_MARKER } from "../crypto/wire";
 import { debug, logger } from "../log";
 import { settings } from "../settings";
 import { getChannelRecord, setChannelState } from "../store/channels";
@@ -41,7 +42,10 @@ export function clearHandshakeQueues() {
 
 function enqueue(channelId: string, job: () => Promise<void>) {
     const prev = queues.get(channelId) ?? Promise.resolve();
-    const next = prev.then(job).catch(e => logger.error("Handshake processing failed", e));
+    const next: Promise<void> = prev.then(job).catch(e => logger.error("Handshake processing failed", e)).finally(() => {
+        // Nothing queued behind this job: drop the entry so the map does not grow with every channel seen.
+        if (queues.get(channelId) === next) queues.delete(channelId);
+    });
     queues.set(channelId, next);
 }
 
@@ -87,12 +91,15 @@ async function processAnnouncements(channelId: string, messages: ScannedMessage[
 }
 
 function scan(channelId: string, raws: unknown[]) {
-    const messages = raws.map(toScanned).filter((m): m is ScannedMessage => m !== null);
+    // Every message in every channel passes through here. Only ones that could be a key announcement
+    // are worth queueing; the full parse happens later in findNewestAnnouncement.
+    const messages = raws
+        .map(toScanned)
+        .filter((m): m is ScannedMessage => m !== null && m.content.includes(ANNOUNCEMENT_MARKER));
     if (messages.length) enqueue(channelId, () => processAnnouncements(channelId, messages));
 }
 
 // ---- Flux handlers (wired in index.tsx) ----
-
 
 export function handleMessageCreate(e: any) {
     if (!ready || e?.optimistic) return;
