@@ -148,3 +148,14 @@ export function stateOnVerify(state: ChannelState | undefined): ChannelState | u
 export function stateOnRemoveVerification(state: ChannelState | undefined): ChannelState | undefined {
     return state === "VERIFIED" ? "KEYED" : state;
 }
+
+/**
+ * Whether an offer should warn that the key differs from one the user verified before. True only when
+ * the offered (now current) key is unverified and an earlier key was verified. A peer re-offering the
+ * key the user already verified, for example after encryption was switched off, is not a change.
+ */
+export function offerReplacesVerifiedKey(
+    peer: { current: { verified: boolean; }; previous: Array<{ wasVerified?: boolean; }>; } | undefined
+): boolean {
+    return !!peer && !peer.current.verified && peer.previous.some(k => k.wasVerified);
+}
