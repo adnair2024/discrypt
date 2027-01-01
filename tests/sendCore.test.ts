@@ -233,12 +233,27 @@ test("message limit: a 4000 limit allows what 2000 rejects", async () => {
     assert.equal((await encryptOutgoing({ ...deps, messageLimit: () => 4000 }, outgoing(big))).action, "replace");
 });
 
-test("edits ignore the plain prefix: an encrypted message stays encrypted", async () => {
+test("edits and the plain prefix: an encrypted message is never edited into plain text", async () => {
     const { deps } = await fixture();
     const withPlain = { ...deps, plainPrefix: () => "!plain ", confirmPlain: async () => true };
     const original = await encryptedSample(withPlain);
     const d = await encryptEdit(withPlain, { channelId: CH, content: "!plain now plaintext", originalContent: original });
-    assert.ok(d.action === "replace" && d.content.includes("DC1:") && !d.content.includes("now plaintext"));
+    assertCancel(d);
+    assert.ok(d.action === "cancel" && !d.reason.includes("now plaintext"), "cancel reason leaked the edit");
+    // Without the prefix the edit is encrypted as usual.
+    const ok = await encryptEdit(withPlain, { channelId: CH, content: "now fixed", originalContent: original });
+    assert.ok(ok.action === "replace" && ok.content.includes("DC1:") && !ok.content.includes("now fixed"));
+});
+
+test("edits and the plain prefix: an old plain message drops the prefix and stays plain", async () => {
+    const { deps } = await fixture();
+    const withPlain = { ...deps, plainPrefix: () => "!plain ", confirmPlain: async () => true };
+    const d = await encryptEdit(withPlain, { channelId: CH, content: "!plain fixed typo", originalContent: "old plain message" });
+    assert.deepEqual(d, { action: "replace", content: "fixed typo" });
+    assertCancel(await encryptEdit(withPlain, { channelId: CH, content: "!plain   ", originalContent: "old plain message" }));
+    // An empty prefix setting matches nothing.
+    const none = await encryptEdit({ ...deps, plainPrefix: () => "" }, { channelId: CH, content: "!plain x", originalContent: "old plain message" });
+    assert.deepEqual(none, { action: "pass" });
 });
 
 // ---------------------------------------------------------------- server channels (shared secret)

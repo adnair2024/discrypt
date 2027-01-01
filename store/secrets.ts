@@ -104,9 +104,9 @@ export async function addChannelSecret(
     now: number = Date.now()
 ): Promise<void> {
     const existing = secrets[channelId];
-    const keys = existing?.keys.some(x => x.keyId === k.keyId)
-        ? existing.keys
-        : [{ ...k, addedAt: now }, ...(existing?.keys ?? [])];
+    // Newest first: a secret used again moves back to the front (keeping when it was first added).
+    const earlier = existing?.keys.find(x => x.keyId === k.keyId);
+    const keys = [earlier ?? { ...k, addedAt: now }, ...(existing?.keys ?? []).filter(x => x.keyId !== k.keyId)];
     await persist({ ...secrets, [channelId]: { v: 1, enabled: true, current: k.keyId, keys, updatedAt: now } });
 }
 

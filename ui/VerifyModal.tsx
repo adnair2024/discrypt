@@ -81,7 +81,7 @@ function VerifyModal({ channelId, peerId, peerName, onError, ...modal }: Props) 
                     me={{ userId: myUserId, publicKey: mine.publicKey }}
                     peer={{ userId: peerId, publicKey: peer.publicKey }}
                 />
-                <Paragraph style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                <Paragraph style={{ color: "var(--text-muted, #949ba4)", fontSize: "0.8rem" }}>
                     Your key {mine.keyId} · their key {peer.keyId}
                 </Paragraph>
             </div>

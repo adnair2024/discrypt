@@ -23,7 +23,7 @@ interface Props {
 }
 
 const column = { display: "flex", flexDirection: "column", gap: 10 } as const;
-const muted = { color: "var(--text-muted)", fontSize: "0.85rem" } as const;
+const muted = { color: "var(--text-muted, #949ba4)", fontSize: "0.85rem" } as const;
 
 function SecretModal({ channelId, channelName, changing, onError, ...modal }: Props) {
     const [mode, setMode] = useState<"create" | "join">("create");

@@ -217,9 +217,19 @@ export async function encryptEdit(deps: SendDeps, edit: OutgoingEdit): Promise<D
         if (edit.originalContent === undefined) {
             return cancel("Couldn't load the message being edited, so the edit was not sent.");
         }
+        const prefix = deps.plainPrefix?.() ?? "";
+        const hasPrefix = prefix !== "" && edit.content.startsWith(prefix);
         if (!originalWasEncrypted) {
-            // An old plain-text message in an encrypted chat: leave it as it was.
-            return { action: "pass" };
+            // An old plain-text message in an encrypted chat stays plain. The prefix only means "send
+            // this unencrypted", which it already is, so it is dropped instead of being posted as text.
+            if (!hasPrefix) return { action: "pass" };
+            const rest = edit.content.slice(prefix.length);
+            return rest.trim() === "" ? cancel("Nothing left after the plain-text prefix.") : { action: "replace", content: rest };
+        }
+        if (hasPrefix) {
+            // An encrypted message can never be edited into plain text. Encrypting the prefix along with
+            // the text would only show it to the other person, so ask the user to remove it.
+            return cancel("An encrypted message stays encrypted. Remove the plain-text prefix to edit it.");
         }
         return await seal(deps, edit.channelId, edit.content);
     } catch (e) {

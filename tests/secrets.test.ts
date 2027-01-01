@@ -72,6 +72,8 @@ test("secrets: changing the secret keeps the old one so old messages stay readab
     await addChannelSecret("c1", k("a"), 300);
     assert.equal(getChannelSecrets("c1")!.current, "a");
     assert.equal(getChannelSecrets("c1")!.keys.length, 2);
+    assert.deepEqual(getChannelSecrets("c1")!.keys.map(x => x.keyId), ["a", "b"], "the secret in use comes first again");
+    assert.equal(findChannelKey("c1", "a")?.addedAt, 100, "it keeps the time it was first added");
 });
 
 test("secrets: turning encryption off keeps the keys; on again restores; forgetting removes everything", async () => {
