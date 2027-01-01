@@ -143,6 +143,22 @@ test("peers: verifying only ever applies to the key that was actually shown", as
     assert.equal(await setPeerVerified("999", id2, true), false, "unknown peer");
 });
 
+test("peers: switching back to an earlier key does not list it twice and stays unverified", async () => {
+    await initPeers();
+    const k1 = await newKey();
+    const { keyId: id1 } = await setPeerKey(PEER, k1, 100);
+    await setPeerVerified(PEER, id1, true, 150);
+    const { keyId: id2 } = await setPeerKey(PEER, await newKey(), 200);
+
+    const back = await setPeerKey(PEER, k1, 300);
+    assert.equal(back.changed, true);
+    const rec = getPeer(PEER)!;
+    assert.equal(rec.current.keyId, id1);
+    assert.equal(rec.current.verified, false, "a key that comes back must be verified again");
+    assert.deepEqual(rec.previous.map(k => k.keyId), [id2], "the current key must not also be a previous key");
+    assert.equal(findPeerKey(PEER, id2)?.keyId, id2, "the key in between stays readable");
+});
+
 test("peers: hadVerifiedKey is false when no earlier key was verified", async () => {
     await initPeers();
     await setPeerKey(PEER, await newKey());

@@ -58,7 +58,9 @@ export function findPeerKey(userId: string, keyId: string): { keyId: string; pub
 
 /**
  * Record a peer's public key. A different key replaces the current one (the old one is kept as
- * `previous`) and clears verification. Returns whether anything changed.
+ * `previous`) and clears verification. A peer switching back to one of their earlier keys (for
+ * example after restoring a backup) moves it out of `previous`, so no key is listed twice. Returns
+ * whether anything changed.
  */
 export async function setPeerKey(userId: string, publicKey: string, now: number = Date.now()): Promise<{ changed: boolean; keyId: string; }> {
     const raw = fromBase64Url(publicKey);
@@ -78,7 +80,7 @@ export async function setPeerKey(userId: string, publicKey: string, now: number 
                 firstSeen: existing.current.firstSeen,
                 replacedAt: now,
                 wasVerified: existing.current.verified
-            }, ...existing.previous]
+            }, ...existing.previous.filter(k => k.keyId !== keyId)]
             : []
     };
     const next = { ...peers, [userId]: rec };
