@@ -78,7 +78,8 @@ Then press Ctrl+R in Vesktop.
 1. Open the DM. There is a lock icon in the chat bar, next to the emoji and gift buttons. Click the grey open lock.
    Discrypt posts a short key-exchange message in the chat. It only does this when you click.
 2. Your friend sees a notification and a blue lock with a red dot. They click it and choose Enable encryption.
-3. Both locks turn yellow, meaning encrypted but not yet verified. Everything you type is now encrypted.
+3. Both locks turn yellow, meaning encrypted but not yet verified, and you get a notice when their key arrives.
+   Everything you type is now encrypted.
 
 | Lock | Meaning |
 |---|---|
@@ -91,6 +92,9 @@ Then press Ctrl+R in Vesktop.
 
 Decrypted messages show in green with a small lock. To send one message without encryption, start it with `!plain `
 (you are asked to confirm the first time).
+
+Edits follow the message. Editing an encrypted message keeps it encrypted, so the prefix can't be used there and the
+edit is not sent until you remove it. An older plain-text message stays plain when you edit it.
 
 ### Verifying a friend
 
