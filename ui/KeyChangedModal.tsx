@@ -62,7 +62,7 @@ function KeyChangedModal({ channelId, peerId, peerName, onError, ...modal }: Pro
                         peer={{ userId: peerId, publicKey: peer.current.publicKey }}
                     />
                 )}
-                <Paragraph style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                <Paragraph style={{ color: "var(--text-muted, #949ba4)", fontSize: "0.8rem" }}>
                     {previous ? `Previous key ${previous.keyId} · ` : ""}New key {peer?.current.keyId ?? "unknown"}.
                     Messages you already have still decrypt with the previous key.
                 </Paragraph>

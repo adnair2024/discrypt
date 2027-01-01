@@ -43,12 +43,12 @@ export function PeersSettings() {
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>
             <Heading tag="h4">Peers</Heading>
-            {peers.length === 0 && <span style={{ color: "var(--text-muted)" }}>No one yet. Turn on encryption in a DM to exchange keys.</span>}
+            {peers.length === 0 && <span style={{ color: "var(--text-muted, #949ba4)" }}>No one yet. Turn on encryption in a DM to exchange keys.</span>}
             {peers.map(([userId, rec]) => (
                 <div key={userId} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <div style={{ flex: "1 1 200px" }}>
                         <div>{nameOf(userId)}</div>
-                        <div style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                        <div style={{ color: "var(--text-muted, #949ba4)", fontSize: "0.8rem" }}>
                             Key {rec.current.keyId} ·{" "}
                             <span style={{ color: rec.current.verified ? "var(--status-positive, #23a55a)" : "var(--status-warning, #f0b232)" }}>
                                 {rec.current.verified ? "verified" : "not verified"}

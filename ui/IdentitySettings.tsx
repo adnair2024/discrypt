@@ -52,12 +52,12 @@ export function IdentitySettings() {
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
             <Heading tag="h4">Identity</Heading>
             {!id
-                ? <span style={{ color: "var(--text-muted)" }}>Not loaded yet.</span>
+                ? <span style={{ color: "var(--text-muted, #949ba4)" }}>Not loaded yet.</span>
                 : (
                     <>
                         <div>Key ID: <code style={mono}>{id.current.keyId}</code></div>
                         <div>Fingerprint: <code style={mono}>{fingerprint || "…"}</code></div>
-                        <div style={{ color: "var(--text-muted)" }}>
+                        <div style={{ color: "var(--text-muted, #949ba4)" }}>
                             {id.retired.length} retired key{id.retired.length === 1 ? "" : "s"} kept so old messages stay readable.
                         </div>
                     </>

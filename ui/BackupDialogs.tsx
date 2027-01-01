@@ -22,7 +22,7 @@ interface DialogProps {
     onClose(): void;
 }
 
-const muted = { color: "var(--text-muted)", fontSize: "0.85rem" } as const;
+const muted = { color: "var(--text-muted, #949ba4)", fontSize: "0.85rem" } as const;
 const column = { display: "flex", flexDirection: "column", gap: 10 } as const;
 
 // ------------------------------------------------------------------ export

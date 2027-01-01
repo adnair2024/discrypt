@@ -37,14 +37,14 @@ export function ChannelsSettings() {
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>
             <Heading tag="h4">Channel secrets</Heading>
-            {entries.length === 0 && <span style={{ color: "var(--text-muted)" }}>None yet. Click the lock in a server channel to encrypt it with a shared secret.</span>}
+            {entries.length === 0 && <span style={{ color: "var(--text-muted, #949ba4)" }}>None yet. Click the lock in a server channel to encrypt it with a shared secret.</span>}
             {entries.map(([channelId, rec]) => {
                 const cur = rec.keys.find(k => k.keyId === rec.current);
                 return (
                     <div key={channelId} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                         <div style={{ flex: "1 1 220px" }}>
                             <div>{describe(channelId)}</div>
-                            <div style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                            <div style={{ color: "var(--text-muted, #949ba4)", fontSize: "0.8rem" }}>
                                 {rec.enabled ? "Encrypting" : "Off"} · {rec.keys.length} secret{rec.keys.length === 1 ? "" : "s"}
                             </div>
                         </div>

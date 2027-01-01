@@ -47,7 +47,7 @@ export function SafetyNumberView({ me, peer }: { me: SafetyNumberParty; peer: Sa
                 }}
                 aria-label="Safety number"
             >
-                {!sn && <span style={{ color: "var(--text-muted)" }}>Calculating…</span>}
+                {!sn && <span style={{ color: "var(--text-muted, #949ba4)" }}>Calculating…</span>}
                 {sn && style === "digits" && (
                     <div style={{
                         fontFamily: "var(--font-code, monospace)", fontSize: "1.4rem", letterSpacing: 2,
