@@ -85,6 +85,9 @@ async function processAnnouncements(channelId: string, messages: ScannedMessage[
         } else {
             showToast({ text: `${displayName(peerId)} wants to encrypt this DM. Click the lock in the chat bar to review.`, variant: "default" });
         }
+    } else if (rec?.state === "PENDING" && (t.state === "KEYED" || t.state === "VERIFIED")) {
+        // Sending was blocked while we waited, so say when it works again.
+        showToast({ text: `${displayName(peerId)}'s key arrived. Messages in this DM are now encrypted.`, variant: "success" });
     } else if (t.state === "KEY_CHANGED" && rec?.state !== "KEY_CHANGED") {
         showToast({ text: `${displayName(peerId)}'s encryption key changed. Sending is paused until you review it.`, variant: "critical" });
     }
