@@ -23,3 +23,9 @@ jobs:
       # without a Vencord checkout. tsx is fetched on the fly; the repo stays free of a package.json.
       - name: test
         run: npx --yes tsx@4 --test tests/*.test.ts
+      # tsx strips types without checking them, so type errors in the pure modules would go unnoticed.
+      # TypeScript and the Node types go into a temporary folder, not the repo.
+      - name: type check
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/tsc" typescript@5 @types/node@22
+          "$RUNNER_TEMP/tsc/node_modules/.bin/tsc" -p tests/tsconfig.check.json --typeRoots "$RUNNER_TEMP/tsc/node_modules/@types"
